@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player store profile linked to Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "minecraftUsername": { "type": "string", "maxLength": 24 },
+        "platform": { "type": "string", "enum": ["java", "bedrock"] },
+        "region": { "type": "string", "enum": ["IN", "PK"] },
+        "coinsBalance": { "type": "number" },
+        "shardsBalance": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "platform", "region", "coinsBalance", "shardsBalance", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Staff RBAC assignment controlling global or regional owner access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["super_admin", "india_owner", "pakistan_owner"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Storefront catalog item across ranks, kits, keys, shards, coins, and money.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "enum": ["ranks", "kits", "keys", "shards", "coins", "money"] },
+        "subcategory": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "priceInr": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "allowQuantity": { "type": "boolean" },
+        "quantityValue": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "category", "description", "priceInr", "active", "sortOrder"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount coupon or seasonal offer managed by super admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "discountType": { "type": "string", "enum": ["percent", "fixed"] },
+        "discountValue": { "type": "number" },
+        "minOrderInr": { "type": "number" },
+        "maxUses": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "perPlayerLimit": { "type": "number" },
+        "regionRestriction": { "type": "string", "enum": ["ALL", "IN", "PK"] },
+        "active": { "type": "boolean" },
+        "startAt": { "type": "string", "maxLength": 40 },
+        "expiresAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "code", "title", "discountType", "discountValue", "active", "regionRestriction"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order record with regional payment verification and delivery tracking.",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "minecraftUsername": { "type": "string", "maxLength": 24 },
+        "platform": { "type": "string", "enum": ["java", "bedrock"] },
+        "region": { "type": "string", "enum": ["IN", "PK"] },
+        "currency": { "type": "string", "enum": ["INR", "PKR"] },
+        "items": { "type": "array" },
+        "subtotalInr": { "type": "number" },
+        "discountInr": { "type": "number" },
+        "finalInr": { "type": "number" },
+        "finalRegional": { "type": "number" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending Payment",
+            "Payment Submitted",
+            "Under Verification",
+            "Payment Approved",
+            "Payment Rejected",
+            "Queued for Delivery",
+            "Processing",
+            "Delivered",
+            "Failed",
+            "Refunded",
+            "Cancelled"
+          ]
+        },
+        "paymentRef": { "type": "string", "maxLength": 120 },
+        "paymentProofUrl": { "type": "string", "maxLength": 500 },
+        "deliveryStatus": { "type": "string", "maxLength": 40 },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "celebrationShown": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "userId", "userEmail", "minecraftUsername", "platform", "region", "currency", "items", "subtotalInr", "discountInr", "finalInr", "finalRegional", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentConfig": {
+      "title": "PaymentConfig",
+      "description": "Regional owner payment configuration isolated strictly by region (IN or PK).",
+      "type": "object",
+      "properties": {
+        "region": { "type": "string", "enum": ["IN", "PK"] },
+        "label": { "type": "string", "maxLength": 60 },
+        "currency": { "type": "string", "enum": ["INR", "PKR"] },
+        "exchangeRate": { "type": "number" },
+        "accountTitle": { "type": "string", "maxLength": 100 },
+        "paymentHandle": { "type": "string", "maxLength": 120 },
+        "qrImageUrl": { "type": "string", "maxLength": 500 },
+        "instructions": { "type": "string", "maxLength": 800 },
+        "referenceRequirement": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["region", "label", "currency", "exchangeRate", "instructions", "referenceRequirement", "updatedAt"]
+    },
+    "DeliveryConfig": {
+      "title": "DeliveryConfig",
+      "description": "Server-side Minecraft command templates per category using safe placeholders.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["ranks", "kits", "money", "shards", "coins", "keys"] },
+        "commandTemplate": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "enabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "commandTemplate", "enabled", "updatedAt"]
+    },
+    "DeliveryJob": {
+      "title": "DeliveryJob",
+      "description": "Idempotent Minecraft delivery job linked to a verified order.",
+      "type": "object",
+      "properties": {
+        "idempotencyKey": { "type": "string", "maxLength": 160 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "region": { "type": "string", "enum": ["IN", "PK"] },
+        "playerName": { "type": "string", "maxLength": 24 },
+        "category": { "type": "string", "maxLength": 32 },
+        "productName": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "commandPreview": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["queued", "processing", "delivered", "failed"] },
+        "attempts": { "type": "number" },
+        "lastError": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["idempotencyKey", "orderId", "orderCode", "userId", "region", "playerName", "category", "productName", "quantity", "status", "attempts", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support ticket with isolated public messages and staff-only private notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "format": "email", "maxLength": 254 },
+        "minecraftUsername": { "type": "string", "maxLength": 24 },
+        "orderCode": { "type": "string", "maxLength": 32 },
+        "region": { "type": "string", "enum": ["IN", "PK"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "assignedTo": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "region", "category", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "TicketMessage": {
+      "title": "TicketMessage",
+      "description": "Public message inside a support ticket thread.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["player", "staff"] },
+        "body": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "PrivateNote": {
+      "title": "PrivateNote",
+      "description": "Internal staff-only note hidden from players.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorEmail": { "type": "string", "maxLength": 254 },
+        "body": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorEmail", "body", "createdAt"]
+    },
+    "PolicyPage": {
+      "title": "PolicyPage",
+      "description": "Editable legal policy content managed by super admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["terms", "privacy", "refund", "payment", "delivery"] },
+        "title": { "type": "string", "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 12000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail recording all sensitive administrative actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetType": { "type": "string", "maxLength": 40 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "region": { "type": "string", "enum": ["ALL", "IN", "PK"] },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "actorRole", "action", "targetType", "targetId", "region", "details", "createdAt"]
+    },
+    "Cart": {
+      "title": "Cart",
+      "description": "Persistent shopping cart owned by a single player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" },
+        "couponCode": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "items", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "Private player profile documents." },
+    "/admins/{userId}": { "schema": { "$ref": "AdminUser" }, "description": "Staff RBAC roles." },
+    "/products/{productId}": { "schema": { "$ref": "Product" }, "description": "Storefront product catalog." },
+    "/coupons/{couponId}": { "schema": { "$ref": "Coupon" }, "description": "Coupons and promotional offers." },
+    "/orders/{orderId}": { "schema": { "$ref": "Order" }, "description": "Customer orders and regional payment states." },
+    "/paymentConfigs/{region}": { "schema": { "$ref": "PaymentConfig" }, "description": "Regional QR and payment settings (IN or PK)." },
+    "/deliveryConfigs/{category}": { "schema": { "$ref": "DeliveryConfig" }, "description": "Minecraft command templates per category." },
+    "/deliveryJobs/{jobId}": { "schema": { "$ref": "DeliveryJob" }, "description": "Idempotent Minecraft delivery job queue." },
+    "/supportTickets/{ticketId}": { "schema": { "$ref": "SupportTicket" }, "description": "Customer support tickets." },
+    "/supportTickets/{ticketId}/messages/{messageId}": { "schema": { "$ref": "TicketMessage" }, "description": "Public messages on a support ticket." },
+    "/supportTickets/{ticketId}/privateNotes/{noteId}": { "schema": { "$ref": "PrivateNote" }, "description": "Internal staff-only private notes." },
+    "/policies/{policyId}": { "schema": { "$ref": "PolicyPage" }, "description": "Editable legal policy pages." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "AuditLog" }, "description": "Immutable admin audit log entries." },
+    "/carts/{userId}": { "schema": { "$ref": "Cart" }, "description": "Persistent player shopping carts." }
+  }
+}

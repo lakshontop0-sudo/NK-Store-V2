@@ -1,0 +1,6 @@
+{
+  "name": "NK STORE",
+  "description": "Official NK SMP Minecraft Java & Bedrock server store for ranks, kits, crate keys, shards, coins, and in-game money across India and Pakistan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

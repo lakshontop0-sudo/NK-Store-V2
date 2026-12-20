@@ -1,0 +1,602 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Core Primitives & Identity Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'lakshontop0@gmail.com';
+    }
+
+    function adminDocExists() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function adminData() {
+      return get(/databases/$(database)/documents/admins/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() ||
+        (isVerified() && adminDocExists() && adminData().active == true && adminData().role == 'super_admin');
+    }
+
+    function isIndiaOwner() {
+      return isVerified() && adminDocExists() && adminData().active == true && adminData().role == 'india_owner';
+    }
+
+    function isPakistanOwner() {
+      return isVerified() && adminDocExists() && adminData().active == true && adminData().role == 'pakistan_owner';
+    }
+
+    function isAnyAdmin() {
+      return isSuperAdmin() || isIndiaOwner() || isPakistanOwner();
+    }
+
+    function canManageRegion(region) {
+      return isSuperAdmin() ||
+        (region == 'IN' && isIndiaOwner()) ||
+        (region == 'PK' && isPakistanOwner());
+    }
+
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function optNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function optBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'platform', 'region', 'coinsBalance', 'shardsBalance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'minecraftUsername', 'platform', 'region', 'coinsBalance', 'shardsBalance', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && optString(data, 'minecraftUsername', 24)
+        && data.platform in ['java', 'bedrock']
+        && data.region in ['IN', 'PK']
+        && data.coinsBalance is number && data.coinsBalance >= 0 && data.coinsBalance <= 100000000
+        && data.shardsBalance is number && data.shardsBalance >= 0 && data.shardsBalance <= 100000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role in ['super_admin', 'india_owner', 'pakistan_owner']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'name', 'category', 'description', 'priceInr', 'active', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'name', 'category', 'subcategory', 'description', 'priceInr', 'discountPercent',
+          'imageUrl', 'featured', 'active', 'sortOrder', 'allowQuantity', 'quantityValue',
+          'benefits', 'armourType', 'protectionLevel', 'durationLabel', 'coinsReward', 'shardsReward',
+          'kitItems', 'updatedAt'
+        ])
+        && data.id == productId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category in ['ranks', 'kits', 'keys', 'shards', 'coins', 'money']
+        && optString(data, 'subcategory', 40)
+        && data.description is string && data.description.size() <= 1000
+        && data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 1000000
+        && optNumber(data, 'discountPercent', 0, 95)
+        && optString(data, 'imageUrl', 500)
+        && optBool(data, 'featured')
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && optBool(data, 'allowQuantity')
+        && optNumber(data, 'quantityValue', 1, 100000000)
+        && (!( 'benefits' in data) || (data.benefits is list && data.benefits.size() <= 20))
+        && optString(data, 'armourType', 80)
+        && optString(data, 'protectionLevel', 40)
+        && optString(data, 'durationLabel', 40)
+        && optNumber(data, 'coinsReward', 0, 1000000)
+        && optNumber(data, 'shardsReward', 0, 1000000)
+        && (!( 'kitItems' in data) || (data.kitItems is list && data.kitItems.size() <= 30))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCoupon(data, couponId) {
+      return data.keys().hasAll(['id', 'code', 'title', 'discountType', 'discountValue', 'active', 'regionRestriction', 'usedCount', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'code', 'title', 'description', 'discountType', 'discountValue',
+          'minOrderInr', 'maxUses', 'usedCount', 'perPlayerLimit', 'eligibleCategories',
+          'regionRestriction', 'active', 'startAt', 'expiresAt', 'updatedAt'
+        ])
+        && data.id == couponId
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && optString(data, 'description', 300)
+        && data.discountType in ['percent', 'fixed']
+        && data.discountValue is number && data.discountValue > 0 && data.discountValue <= 100000
+        && optNumber(data, 'minOrderInr', 0, 1000000)
+        && optNumber(data, 'maxUses', 0, 1000000)
+        && data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 1000000
+        && optNumber(data, 'perPlayerLimit', 0, 1000)
+        && (!( 'eligibleCategories' in data) || (data.eligibleCategories is list && data.eligibleCategories.size() <= 10))
+        && data.regionRestriction in ['ALL', 'IN', 'PK']
+        && data.active is bool
+        && optString(data, 'startAt', 40)
+        && optString(data, 'expiresAt', 40)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(status) {
+      return status in [
+        'Pending Payment',
+        'Payment Submitted',
+        'Under Verification',
+        'Payment Approved',
+        'Payment Rejected',
+        'Queued for Delivery',
+        'Processing',
+        'Delivered',
+        'Failed',
+        'Refunded',
+        'Cancelled'
+      ];
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderCode', 'userId', 'userEmail', 'minecraftUsername', 'platform', 'region', 'currency',
+          'items', 'subtotalInr', 'discountInr', 'finalInr', 'finalRegional', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderCode', 'userId', 'userEmail', 'minecraftUsername', 'platform', 'region', 'currency',
+          'items', 'subtotalInr', 'discountInr', 'finalInr', 'finalRegional', 'couponCode',
+          'status', 'paymentRef', 'paymentProofUrl', 'deliveryStatus', 'adminNotes',
+          'verifiedBy', 'verificationDate', 'deliveredAt', 'celebrationShown', 'createdAt', 'updatedAt'
+        ])
+        && data.orderCode is string && data.orderCode.size() >= 6 && data.orderCode.size() <= 32
+        && data.userId is string && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() <= 254
+        && data.minecraftUsername is string && data.minecraftUsername.size() >= 3 && data.minecraftUsername.size() <= 24
+        && data.platform in ['java', 'bedrock']
+        && data.region in ['IN', 'PK']
+        && data.currency in ['INR', 'PKR']
+        && data.items is list && data.items.size() > 0 && data.items.size() <= 25
+        && data.subtotalInr is number && data.subtotalInr >= 0 && data.subtotalInr <= 1000000
+        && data.discountInr is number && data.discountInr >= 0 && data.discountInr <= 1000000
+        && data.finalInr is number && data.finalInr >= 0 && data.finalInr <= 1000000
+        && data.finalRegional is number && data.finalRegional >= 0 && data.finalRegional <= 10000000
+        && optString(data, 'couponCode', 32)
+        && isValidOrderStatus(data.status)
+        && optString(data, 'paymentRef', 120)
+        && optString(data, 'paymentProofUrl', 500)
+        && optString(data, 'deliveryStatus', 40)
+        && optString(data, 'adminNotes', 500)
+        && optString(data, 'verifiedBy', 120)
+        && (!( 'verificationDate' in data) || data.verificationDate is timestamp)
+        && (!( 'deliveredAt' in data) || data.deliveredAt is timestamp)
+        && optBool(data, 'celebrationShown')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentConfig(data, region) {
+      return data.keys().hasAll(['region', 'label', 'currency', 'exchangeRate', 'instructions', 'referenceRequirement', 'updatedAt'])
+        && data.keys().hasOnly([
+          'region', 'label', 'currency', 'exchangeRate', 'accountTitle', 'paymentHandle',
+          'qrImageUrl', 'instructions', 'referenceRequirement', 'updatedAt', 'updatedBy'
+        ])
+        && data.region == region && region in ['IN', 'PK']
+        && data.label is string && data.label.size() <= 60
+        && data.currency in ['INR', 'PKR']
+        && data.exchangeRate is number && data.exchangeRate > 0 && data.exchangeRate <= 100
+        && optString(data, 'accountTitle', 100)
+        && optString(data, 'paymentHandle', 120)
+        && optString(data, 'qrImageUrl', 500)
+        && data.instructions is string && data.instructions.size() <= 800
+        && data.referenceRequirement is string && data.referenceRequirement.size() <= 240
+        && optString(data, 'updatedBy', 120)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryConfig(data, category) {
+      return data.keys().hasAll(['category', 'commandTemplate', 'enabled', 'updatedAt'])
+        && data.keys().hasOnly(['category', 'commandTemplate', 'notes', 'enabled', 'updatedAt'])
+        && data.category == category && category in ['ranks', 'kits', 'money', 'shards', 'coins', 'keys']
+        && data.commandTemplate is string && data.commandTemplate.size() <= 300
+        && optString(data, 'notes', 300)
+        && data.enabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryJob(data) {
+      return data.keys().hasAll([
+          'idempotencyKey', 'orderId', 'orderCode', 'userId', 'region', 'playerName',
+          'category', 'productName', 'quantity', 'status', 'attempts', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'idempotencyKey', 'orderId', 'orderCode', 'userId', 'region', 'playerName',
+          'category', 'productName', 'quantity', 'commandPreview', 'status', 'attempts',
+          'lastError', 'createdAt', 'updatedAt'
+        ])
+        && data.idempotencyKey is string && data.idempotencyKey.size() <= 160
+        && data.orderId is string && isValidId(data.orderId)
+        && data.orderCode is string && data.orderCode.size() <= 32
+        && data.userId is string && isValidId(data.userId)
+        && data.region in ['IN', 'PK']
+        && data.playerName is string && data.playerName.size() <= 24
+        && data.category is string && data.category.size() <= 32
+        && data.productName is string && data.productName.size() <= 100
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 10000
+        && optString(data, 'commandPreview', 400)
+        && data.status in ['queued', 'processing', 'delivered', 'failed']
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 100
+        && optString(data, 'lastError', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['userId', 'userEmail', 'region', 'category', 'subject', 'description', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'userEmail', 'minecraftUsername', 'orderCode', 'region', 'category',
+          'subject', 'description', 'attachmentUrl', 'status', 'assignedTo', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() <= 254
+        && optString(data, 'minecraftUsername', 24)
+        && optString(data, 'orderCode', 32)
+        && data.region in ['IN', 'PK']
+        && data.category is string && data.category.size() <= 60
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 140
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 2000
+        && optString(data, 'attachmentUrl', 500)
+        && data.status in ['open', 'in_progress', 'resolved', 'closed']
+        && optString(data, 'assignedTo', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicketMessage(data) {
+      return data.keys().hasAll(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt'])
+        && data.keys().hasOnly(['senderUid', 'senderName', 'senderRole', 'body', 'createdAt'])
+        && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.senderRole in ['player', 'staff']
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPrivateNote(data) {
+      return data.keys().hasAll(['authorUid', 'authorEmail', 'body', 'createdAt'])
+        && data.keys().hasOnly(['authorUid', 'authorEmail', 'body', 'createdAt'])
+        && data.authorUid == request.auth.uid
+        && data.authorEmail is string && data.authorEmail.size() <= 254
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 1500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPolicyPage(data, policyId) {
+      return data.keys().hasAll(['id', 'title', 'body', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'body', 'updatedAt'])
+        && data.id == policyId && policyId in ['terms', 'privacy', 'refund', 'payment', 'delivery']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.body is string && data.body.size() <= 12000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'region', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'region', 'details', 'createdAt'])
+        && data.actorUid == request.auth.uid
+        && data.actorEmail is string && data.actorEmail.size() <= 254
+        && data.actorRole is string && data.actorRole.size() <= 40
+        && data.action is string && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() <= 40
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.region in ['ALL', 'IN', 'PK']
+        && data.details is string && data.details.size() <= 600
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCart(data, uid) {
+      return data.keys().hasAll(['userId', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'items', 'couponCode', 'updatedAt'])
+        && data.userId == uid
+        && data.items is list && data.items.size() <= 25
+        && optString(data, 'couponCode', 32)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collections
+    // ---------------------------------------------------------
+
+    // Player Profiles (PII strictly isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAnyAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().coinsBalance == 0
+        && incoming().shardsBalance == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isValidUserProfile(incoming(), userId) && (
+        (
+          isOwner(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'minecraftUsername', 'platform', 'region', 'updatedAt'])
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().coinsBalance == existing().coinsBalance
+          && incoming().shardsBalance == existing().shardsBalance
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+        ) || (
+          isSuperAdmin()
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if false;
+    }
+
+    // Staff RBAC Assignments
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(userId) && isSuperAdmin() && isValidAdminUser(incoming(), userId) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isSuperAdmin() && isValidAdminUser(incoming(), userId) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // Persistent Shopping Carts
+    match /carts/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create, update: if isValidId(userId) && isOwner(userId) && isValidCart(incoming(), userId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // Storefront Products
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update: if isValidId(productId) && isSuperAdmin() && isValidProduct(incoming(), productId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isSuperAdmin();
+    }
+
+    // Coupons & Offers
+    match /coupons/{couponId} {
+      allow get: if isValidId(couponId);
+      allow list: if true;
+      allow create, update: if isValidId(couponId) && isSuperAdmin() && isValidCoupon(incoming(), couponId) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(couponId) && isSuperAdmin();
+    }
+
+    // Orders (Strict player ownership + regional admin isolation)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (
+        existing().userId == request.auth.uid || canManageRegion(existing().region)
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        isSuperAdmin() ||
+        (isIndiaOwner() && existing().region == 'IN') ||
+        (isPakistanOwner() && existing().region == 'PK')
+      );
+      allow create: if isValidId(orderId)
+        && isSignedIn()
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending Payment'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId) && isSignedIn() && isValidOrder(incoming()) && (
+        // Action 1: Player submits payment reference/proof (cannot approve!)
+        (
+          existing().userId == request.auth.uid
+          && existing().status == 'Pending Payment'
+          && incoming().status == 'Payment Submitted'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['paymentRef', 'paymentProofUrl', 'status', 'updatedAt'])
+          && incoming().updatedAt == request.time
+        ) ||
+        // Action 2: Player cancels an unpaid order
+        (
+          existing().userId == request.auth.uid
+          && existing().status == 'Pending Payment'
+          && incoming().status == 'Cancelled'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          && incoming().updatedAt == request.time
+        ) ||
+        // Action 3: Player marks purchase celebration as viewed after delivery
+        (
+          existing().userId == request.auth.uid
+          && existing().status == 'Delivered'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['celebrationShown', 'updatedAt'])
+          && incoming().celebrationShown == true
+          && incoming().updatedAt == request.time
+        ) ||
+        // Action 4: Authorized regional admin or Super Admin updates payment / delivery status
+        (
+          canManageRegion(existing().region)
+          && incoming().region == existing().region
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'deliveryStatus', 'adminNotes', 'verifiedBy', 'verificationDate', 'deliveredAt', 'updatedAt'
+          ])
+        )
+      );
+      allow delete: if false;
+    }
+
+    // Regional Payment Configs (STRICT regional isolation between India Owner & Pakistan Owner)
+    match /paymentConfigs/{region} {
+      allow get: if isValidId(region) && canManageRegion(region);
+      allow list: if isSuperAdmin();
+      allow create, update: if isValidId(region) && canManageRegion(region) && isValidPaymentConfig(incoming(), region) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Public checkout QR/instructions mirror (read only on single doc get; updated by regional owner or super admin)
+    match /publicPaymentInfo/{region} {
+      allow get: if region in ['IN', 'PK'] && (
+        canManageRegion(region) || (!isIndiaOwner() && !isPakistanOwner())
+      );
+      allow list: if false;
+      allow create, update: if isValidId(region) && canManageRegion(region) && isValidPaymentConfig(incoming(), region) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Minecraft Delivery Command Templates (Super Admin ONLY)
+    match /deliveryConfigs/{category} {
+      allow get, list: if isSuperAdmin();
+      allow create, update: if isValidId(category) && isSuperAdmin() && isValidDeliveryConfig(incoming(), category) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Minecraft Delivery Jobs (Idempotent queue)
+    match /deliveryJobs/{jobId} {
+      allow get: if isValidId(jobId) && isSignedIn() && (
+        existing().userId == request.auth.uid || canManageRegion(existing().region)
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        isSuperAdmin() ||
+        (isIndiaOwner() && existing().region == 'IN') ||
+        (isPakistanOwner() && existing().region == 'PK')
+      );
+      allow create: if isValidId(jobId) && canManageRegion(incoming().region) && isValidDeliveryJob(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(jobId) && canManageRegion(existing().region) && isValidDeliveryJob(incoming()) && incoming().idempotencyKey == existing().idempotencyKey && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Support Tickets & Subcollections
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (
+        existing().userId == request.auth.uid || canManageRegion(existing().region)
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        isSuperAdmin() ||
+        (isIndiaOwner() && existing().region == 'IN') ||
+        (isPakistanOwner() && existing().region == 'PK')
+      );
+      allow create: if isValidId(ticketId)
+        && isSignedIn()
+        && isValidSupportTicket(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId) && isSignedIn() && isValidSupportTicket(incoming()) && (
+        (
+          canManageRegion(existing().region)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'assignedTo', 'updatedAt'])
+          && incoming().updatedAt == request.time
+        ) || (
+          existing().userId == request.auth.uid
+          && existing().status != 'closed'
+          && incoming().status == existing().status
+          && incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          && incoming().updatedAt == request.time
+        )
+      );
+      allow delete: if false;
+
+      // Public Ticket Messages
+      match /messages/{messageId} {
+        allow get, list: if isValidId(ticketId) && isSignedIn() && (
+          get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid ||
+          canManageRegion(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.region)
+        );
+        allow create: if isValidId(ticketId) && isValidId(messageId) && isSignedIn() && isValidTicketMessage(incoming()) && incoming().createdAt == request.time && (
+          (
+            get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.userId == request.auth.uid
+            && incoming().senderRole == 'player'
+          ) || (
+            canManageRegion(get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.region)
+            && incoming().senderRole == 'staff'
+          )
+        );
+        allow update, delete: if false;
+      }
+
+      // Internal Staff-Only Private Notes (NEVER readable by players!)
+      match /privateNotes/{noteId} {
+        allow get, list: if isValidId(ticketId) && isAnyAdmin() && canManageRegion(
+          get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.region
+        );
+        allow create: if isValidId(ticketId) && isValidId(noteId) && isAnyAdmin() && canManageRegion(
+          get(/databases/$(database)/documents/supportTickets/$(ticketId)).data.region
+        ) && isValidPrivateNote(incoming()) && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Editable Legal Policies
+    match /policies/{policyId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(policyId) && isSuperAdmin() && isValidPolicyPage(incoming(), policyId) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Append-Only Audit Logs (No updates, no deletes, Super Admin read only)
+    match /auditLogs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isValidId(logId) && isAnyAdmin() && isValidAuditLog(incoming()) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Seeding sentinel
+    match /meta/{docId} {
+      allow get: if docId == 'seedState';
+      allow create, update: if docId == 'seedState' && isSuperAdmin();
+      allow delete: if false;
+    }
+  }
+}
