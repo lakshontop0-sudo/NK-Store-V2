@@ -101,3 +101,24 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Original golden chest reveal; CSS only, no additional image or media downloads. */
+.nk-reward-scene { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+.nk-reward-rays { position:absolute; width:245px; height:245px; border-radius:50%; background: repeating-conic-gradient(from 12deg,#e3b95830 0deg 12deg,transparent 12deg 35deg); mask-image:radial-gradient(circle,#000 5%,#0009 40%,transparent 71%); animation:nk-rays 1.15s ease-out both; }
+.nk-chest { width:116px; height:77px; position:relative; margin-top:24px; filter:drop-shadow(0 10px 16px #000c); animation:nk-chest-rise .64s cubic-bezier(.16,1,.3,1) both; }
+.nk-chest-base { position:absolute; top:26px; left:4px; right:4px; height:49px; border:5px solid #d9a94e; background:linear-gradient(100deg,#704016,#b67827 44%,#925117 68%,#633514); box-shadow:inset 0 0 0 3px #432710,0 4px 0 #4d2d12; border-radius:3px; }
+.nk-chest-lid { position:absolute; z-index:2; left:0; right:0; top:0; height:32px; border:5px solid #ecc472; border-radius:3px 3px 0 0; background:linear-gradient(100deg,#915326,#db9d44 55%,#a65e25); box-shadow:inset 0 0 0 3px #5f3918; transform-origin:bottom left; animation:nk-chest-open .62s .25s cubic-bezier(.18,.85,.3,1) both; }
+.nk-chest-clasp { position:absolute; left:calc(50% - 9px); width:18px; height:19px; top:-4px; border:3px solid #ffdf83; background:#98611b; box-shadow:0 2px 0 #6d4010; }
+.nk-chest-glow { position:absolute; width:180px; height:120px; bottom:23px; left:50%; transform:translateX(-50%); background:radial-gradient(ellipse,#ffd67ea8 0%,#d9a94e44 35%,transparent 70%); animation:nk-chest-glow .85s .25s ease-out both; }
+.nk-reward-star { position:absolute; top:26px; left:calc(50% - 102px); animation:nk-star .7s .4s ease-out both; }
+.nk-reward-star-right { top:45px; left:calc(50% + 79px); animation-delay:.51s; }
+.nk-reward-reveal { animation:nk-fade-up .35s .42s both; }
+@keyframes nk-chest-rise { 0%{transform:translateY(18px) scale(.82);opacity:.1} 60%{transform:translateY(-4px) scale(1.04);opacity:1} 100%{transform:none;opacity:1} }
+@keyframes nk-chest-open { 0%{transform:translateY(0) rotate(0deg)} 100%{transform:translateY(-9px) rotate(-19deg)} }
+@keyframes nk-chest-glow { 0%{opacity:0;scale:.45} 47%{opacity:1;scale:1.08} 100%{opacity:.72;scale:1} }
+@keyframes nk-rays { 0%{opacity:0;transform:rotate(-18deg) scale(.5)} 55%{opacity:1} 100%{opacity:.7;transform:rotate(14deg) scale(1)} }
+@keyframes nk-star { 0%{opacity:0;transform:translateY(15px) scale(.5)} 65%{opacity:1;transform:translateY(-4px) scale(1.15)} 100%{opacity:.9;transform:none} }
+@media (prefers-reduced-motion:reduce) {
+  .nk-chest,.nk-chest-glow,.nk-reward-rays,.nk-reward-star,.nk-reward-reveal { animation:none;opacity:1; }
+  .nk-chest-lid { animation:none;transform:translateY(-9px) rotate(-19deg); }
+}

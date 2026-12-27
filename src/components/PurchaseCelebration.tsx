@@ -2,8 +2,8 @@ import { playCelebrationSound, unlockCelebrationAudio } from '../lib/celebration
 import { isPaymentApproved } from '../types/orderFlow.ts';
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { CheckCircle2, X, Volume2 } from 'lucide-react';
-import type { Order } from '../types/store.ts';
+import { CheckCircle2, X, Volume2, Sparkles } from 'lucide-react';
+import { formatMoney, type Order } from '../types/store.ts';
 import { STORE_IMAGES } from '../data/catalog.ts';
 import { StoreImage } from './StoreImage.tsx';
 
@@ -34,7 +34,10 @@ export function PurchaseCelebration({ order, onClose }: Props) {
       void confetti({ particleCount: 65, angle: 60, spread: 60, origin: { x: 0.1, y: 0.65 }, colors: palette });
       void confetti({ particleCount: 65, angle: 120, spread: 60, origin: { x: 0.9, y: 0.65 }, colors: palette });
     }, 350);
-    const t2 = setTimeout(burst, 850);
+    const t2 = setTimeout(() => {
+      burst();
+      void confetti({ particleCount: 36, spread: 105, startVelocity: 35, origin:{y:.46}, colors:['#ffe7a0','#d9a94e','#ffffff'], shapes:['star'], scalar:1.2 });
+    }, 550);
 
     return () => {
       clearTimeout(t1);
@@ -53,12 +56,12 @@ export function PurchaseCelebration({ order, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="celebration-title"
     >
-      <div className="relative w-full max-w-lg bg-[#111218] border border-[#d9a94e]/45 overflow-hidden animate-nk-fade-up">
+      <div className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-[#111218] border border-[#d9a94e]/65 shadow-[0_0_50px_#d9a94e25] animate-nk-fade-up">
         <button
           type="button"
           onClick={onClose}
@@ -68,13 +71,19 @@ export function PurchaseCelebration({ order, onClose }: Props) {
           <X className="h-5 w-5" />
         </button>
 
-        <div className="relative h-48 w-full">
-          <StoreImage
-            src={firstItem?.imageUrl || STORE_IMAGES.rankExotic}
-            alt={firstItem?.name || 'Delivered order'}
-            className="h-full w-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#111218] via-[#111218]/40 to-transparent" />
+        <div className="relative h-40 sm:h-48 w-full overflow-hidden">
+          <StoreImage src={firstItem?.imageUrl||STORE_IMAGES.rankExotic} alt={firstItem?.name||'Order rewards'} className="h-full w-full object-cover opacity-25"/>
+          <div className="absolute inset-0 bg-gradient-to-t from-[#111218] via-[#111218]/30 to-transparent"/>
+          <div className="nk-reward-scene" aria-hidden="true">
+            <div className="nk-reward-rays"/>
+            <div className="nk-chest">
+              <div className="nk-chest-glow"/>
+              <div className="nk-chest-lid"/>
+              <div className="nk-chest-base"><span className="nk-chest-clasp"/></div>
+            </div>
+            <Sparkles className="nk-reward-star h-6 w-6 text-[#ffe7a0]"/>
+            <Sparkles className="nk-reward-star nk-reward-star-right h-5 w-5 text-[#ecc472]"/>
+          </div>
         </div>
 
         <div className="px-6 pb-7 pt-2 text-center">
@@ -89,6 +98,15 @@ export function PurchaseCelebration({ order, onClose }: Props) {
             {test?(placed?'Your test order is ready for simulated payment. No money or Minecraft rewards are involved.':delivered?'Test delivery completed. No Minecraft items were granted.':'Test payment approved. No real money was collected.'):(placed?'Your order is saved. Complete payment and submit your proof in My Orders.':delivered?'Staff recorded fulfillment of your order.':'Your payment has been verified. Your order is awaiting manual delivery.')}
           </p>
 
+          <div className="nk-reward-reveal mt-4 border border-[#d9a94e]/30 bg-[#17171e] p-3 text-left">
+            <div className="flex justify-between items-center gap-3 border-b border-white/10 pb-2 text-xs">
+              <span className="font-semibold text-[#ecc472]">{delivered?'Order contents':'Selected rewards'}</span>
+              <span className="text-[#f5f3ee] font-mono">{formatMoney(order.finalRegional,order.region)}</span>
+            </div>
+            <ul className="max-h-28 overflow-y-auto divide-y divide-white/5">
+              {order.items.map((item,index)=><li key={item.productId+index} className="flex gap-3 items-center py-2 text-sm"><div className="h-9 w-9 shrink-0 overflow-hidden border border-[#d9a94e]/20"><StoreImage src={item.imageUrl} alt="" className="h-full w-full object-cover"/></div><span className="flex-1 break-words min-w-0">{item.name}</span><span className="text-[#ecc472] font-mono">×{item.quantity}</span></li>)}
+            </ul>
+          </div>
           {delivered&&!test&&(coinsTotal > 0 || shardsTotal > 0) && (
             <div className="mt-5 flex items-center justify-center gap-6 border-y border-white/10 py-3 text-sm tabular-nums">
               {coinsTotal > 0 && (
@@ -110,7 +128,7 @@ export function PurchaseCelebration({ order, onClose }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="mt-6 w-full py-3 bg-[#d9a94e] text-[#08080a] font-semibold text-sm hover:bg-[#ecc472] transition-colors"
+            className="mt-4 w-full py-3 bg-[#d9a94e] text-[#08080a] font-semibold text-sm hover:bg-[#ecc472] transition-colors"
           >
             {placed?'View my order':'Continue to NK STORE'}
           </button>
