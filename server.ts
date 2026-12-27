@@ -4,6 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import { canManagePaymentRegion, listPaymentMethods, savePaymentMethod, deletePaymentMethod, validatePaymentDraft } from './server/paymentMethods.ts';
+import type { RegionCode } from './src/types/store.ts';
 import { createServer as createViteServer } from 'vite';
 import { INITIAL_COUPONS, INITIAL_PAYMENT_CONFIGS, INITIAL_PRODUCTS, SERVER_INFO } from './src/data/catalog.ts';
 import { convertInrToRegional, getEffectiveInr } from './src/types/store.ts';
@@ -12,11 +14,6 @@ dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const PROOF_UPLOAD_DIR = path.resolve('/tmp', 'nk-store-proofs');
-
-if (!fs.existsSync(PROOF_UPLOAD_DIR)) {
-  fs.mkdirSync(PROOF_UPLOAD_DIR, { recursive: true });
-}
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
@@ -47,8 +44,6 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Idempotency memory ledger to guard duplicate webhook dispatches within process lifetime
-const dispatchedKeys = new Map<string, { status: string; timestamp: string; message: string }>();
 
 function getPkrExchangeRate(): number {
   const parsed = Number(process.env.PKR_EXCHANGE_RATE || INITIAL_PAYMENT_CONFIGS.PK.exchangeRate);
@@ -163,7 +158,7 @@ function toSafeStaff(r: StaffRecord): SafeStaffRecord {
 function getEnvAdminCreds(): { username: string; password: string } | null {
   const username = (process.env.ADMIN_PANEL_USERNAME || '').trim().toLowerCase();
   const password = process.env.ADMIN_PANEL_PASSWORD || '';
-  if (username.length >= 3 && password.length >= 1) {
+  if (username.length >= 3 && password.length >= 12) {
     return { username, password };
   }
   return null;
@@ -312,13 +307,13 @@ const adminLoginSchema = z.object({
 const adminSetupSchema = z.object({
   username: staffUsernameSchema,
   displayName: z.string().trim().min(2).max(60),
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+  password: z.string().min(12, 'Password must be at least 12 characters.').max(128),
 });
 
 const createStaffSchema = z.object({
   username: staffUsernameSchema,
   displayName: z.string().trim().min(2).max(60),
-  password: z.string().min(8, 'Password must be at least 8 characters.').max(128),
+  password: z.string().min(12, 'Password must be at least 12 characters.').max(128),
   role: z.enum(['super_admin', 'india_owner', 'pakistan_owner']),
 });
 
@@ -332,49 +327,12 @@ const updateStaffSchema = z.object({
 app.get('/api/admin/status', (_req, res) => {
   const envConfigured = Boolean(getEnvAdminCreds());
   const records = readStaffRecords();
-  const setupRequired = !envConfigured && records.length === 0;
+  const setupRequired = false;
   res.json({ setupRequired, envConfigured });
 });
 
-app.post('/api/admin/setup', rateLimit(5), (req, res) => {
-  if (staffWriteBusy) {
-    return res.status(409).json({ error: 'Setup already in progress.' });
-  }
-  const envCreds = getEnvAdminCreds();
-  const existing = readStaffRecords();
-  if (envCreds || existing.length > 0) {
-    return res.status(409).json({ error: 'Admin access has already been initialized. Please sign in.' });
-  }
-
-  const parsed = adminSetupSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid setup input.' });
-  }
-
-  staffWriteBusy = true;
-  try {
-    const { salt, hash } = hashPassword(parsed.data.password);
-    const nowIso = new Date().toISOString();
-    const record: StaffRecord = {
-      id: `staff-${crypto.randomUUID()}`,
-      username: parsed.data.username,
-      displayName: parsed.data.displayName,
-      role: 'super_admin',
-      active: true,
-      passwordSalt: salt,
-      passwordHash: hash,
-      tokenVersion: 1,
-      createdAt: nowIso,
-      createdBy: 'initial-setup',
-      lastLoginAt: nowIso,
-    };
-    writeStaffRecords([record]);
-    const safe = toSafeStaff(record);
-    const { token, expiresAt } = issueSessionForStaff(safe, record.tokenVersion);
-    return res.status(201).json({ token, expiresAt, staff: safe });
-  } finally {
-    staffWriteBusy = false;
-  }
+app.post('/api/admin/setup', rateLimit(5), (_req, res) => {
+  return res.status(403).json({ error: 'First owner must be configured securely in server environment variables.' });
 });
 
 app.post('/api/admin/login', rateLimit(10), (req, res) => {
@@ -571,50 +529,65 @@ app.get('/api/server-info', (_req, res) => {
     port: process.env.MC_SERVER_PORT || SERVER_INFO.port,
     platforms: SERVER_INFO.platforms,
     regions: SERVER_INFO.regions,
-    deliveryMode: process.env.MC_DELIVERY_WEBHOOK_URL && process.env.MC_DELIVERY_API_SECRET ? 'webhook' : 'queued',
+    deliveryMode: 'disabled',
     pkrExchangeRate: getPkrExchangeRate(),
   });
 });
 
-// Public non-secret regional checkout instructions (reads server env first, falls back to safe placeholders)
+// Regional methods: public view only enabled methods; all writes authenticate server-side.
+function parseRegion(value: string): RegionCode | null {
+  return value === 'IN' || value === 'PK' ? value : null;
+}
+function regionalAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const region = parseRegion(req.params.region);
+  const session = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession;
+  if (!region) return res.status(400).json({ error: 'Invalid region.' });
+  if (!canManagePaymentRegion(session.staff.role, region)) return res.status(403).json({ error: 'Regional access denied.' });
+  next();
+}
+const paymentIdSchema = z.string().uuid();
 app.get('/api/payment-config/:region', (req, res) => {
-  const region = req.params.region;
-  if (region !== 'IN' && region !== 'PK') {
-    return res.status(400).json({ error: 'Invalid region. Expected IN or PK.' });
-  }
-
-  if (region === 'IN') {
-    const upi = (process.env.INDIA_UPI_ID || '').trim();
-    const qrUrl = (process.env.INDIA_QR_IMAGE_URL || '').trim();
-    return res.json({
-      region: 'IN',
-      label: 'India (INR)',
-      currency: 'INR',
-      exchangeRate: 1,
-      accountTitle: process.env.INDIA_MERCHANT_NAME || INITIAL_PAYMENT_CONFIGS.IN.accountTitle,
-      paymentHandle: upi || INITIAL_PAYMENT_CONFIGS.IN.paymentHandle,
-      qrImageUrl: qrUrl,
-      instructions: process.env.INDIA_PAYMENT_INSTRUCTIONS || INITIAL_PAYMENT_CONFIGS.IN.instructions,
-      referenceRequirement: INITIAL_PAYMENT_CONFIGS.IN.referenceRequirement,
-      configured: Boolean(upi || qrUrl),
-    });
-  }
-
-  const acct = (process.env.PAKISTAN_ACCOUNT_NUMBER || '').trim();
-  const bank = (process.env.PAKISTAN_BANK_NAME || '').trim();
-  const qrUrl = (process.env.PAKISTAN_QR_IMAGE_URL || '').trim();
-  return res.json({
-    region: 'PK',
-    label: 'Pakistan (PKR)',
-    currency: 'PKR',
-    exchangeRate: getPkrExchangeRate(),
-    accountTitle: process.env.PAKISTAN_ACCOUNT_TITLE || INITIAL_PAYMENT_CONFIGS.PK.accountTitle,
-    paymentHandle: acct ? `${bank ? `${bank} — ` : ''}${acct}` : INITIAL_PAYMENT_CONFIGS.PK.paymentHandle,
-    qrImageUrl: qrUrl,
-    instructions: process.env.PAKISTAN_PAYMENT_INSTRUCTIONS || INITIAL_PAYMENT_CONFIGS.PK.instructions,
-    referenceRequirement: INITIAL_PAYMENT_CONFIGS.PK.referenceRequirement,
-    configured: Boolean(acct || qrUrl),
-  });
+  const region = parseRegion(req.params.region);
+  if (!region) return res.status(400).json({ error: 'Invalid region.' });
+  return res.json({ region, currency: region === 'IN' ? 'INR' : 'PKR',
+    label: region === 'IN' ? 'India (INR)' : 'Pakistan (PKR)',
+    exchangeRate: region === 'IN' ? 1 : getPkrExchangeRate(),
+    instructions: 'Development preview only. Do not send payment.', referenceRequirement: 'Payments disabled.' });
+});
+app.get('/api/payment-methods/:region', rateLimit(60), async (req, res) => {
+  const region = parseRegion(req.params.region);
+  if (!region) return res.status(400).json({ error: 'Invalid region.' });
+  res.setHeader('Cache-Control', 'no-store');
+  try { return res.json({ checkoutEnabled: false, methods: await listPaymentMethods(region, false) }); }
+  catch { return res.status(503).json({ error: 'Payment database unavailable; checkout remains disabled.' }); }
+});
+app.get('/api/admin/payment-methods/:region', requireAdminAuth, regionalAdmin, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try { return res.json({ methods: await listPaymentMethods(req.params.region as RegionCode, true) }); }
+  catch { return res.status(503).json({ error: 'Payment database unavailable. Configure DATABASE_URL.' }); }
+});
+app.post('/api/admin/payment-methods/:region', rateLimit(20), requireAdminAuth, regionalAdmin, async (req, res) => {
+  const region = req.params.region as RegionCode;
+  const actor = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession.staff;
+  try { validatePaymentDraft(region, req.body); }
+  catch (err) { return res.status(400).json({ error: (err as Error).message }); }
+  try { return res.status(201).json(await savePaymentMethod(region, crypto.randomUUID(), req.body, actor.id, true)); }
+  catch { return res.status(503).json({ error: 'Unable to save method; check database or method limit.' }); }
+});
+app.put('/api/admin/payment-methods/:region/:id', rateLimit(20), requireAdminAuth, regionalAdmin, async (req, res) => {
+  const region = req.params.region as RegionCode;
+  if (!paymentIdSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid method ID.' });
+  const actor = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession.staff;
+  try { validatePaymentDraft(region, req.body); }
+  catch (err) { return res.status(400).json({ error: (err as Error).message }); }
+  try { return res.json(await savePaymentMethod(region, req.params.id, req.body, actor.id, false)); }
+  catch { return res.status(503).json({ error: 'Unable to update method.' }); }
+});
+app.delete('/api/admin/payment-methods/:region/:id', rateLimit(20), requireAdminAuth, regionalAdmin, async (req, res) => {
+  if (!paymentIdSchema.safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid method ID.' });
+  const actor = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession.staff;
+  try { await deletePaymentMethod(req.params.region as RegionCode, req.params.id, actor.id); return res.status(204).end(); }
+  catch { return res.status(503).json({ error: 'Unable to delete method.' }); }
 });
 
 // Authoritative server-side price & coupon validation helper
@@ -697,207 +670,18 @@ app.post('/api/pricing/quote', rateLimit(60), (req, res) => {
   });
 });
 
-// Secure payment proof upload (PNG/JPEG/WEBP, max 2MB, UUID filename, path-confined)
-const proofSchema = z.object({
-  dataUrl: z.string().min(30).max(3_200_000),
-});
-
-function detectImageExtension(buf: Buffer): { ext: string; mime: string } | null {
-  if (buf.length < 12) return null;
-  // PNG
-  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
-    return { ext: '.png', mime: 'image/png' };
-  }
-  // JPEG
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-    return { ext: '.jpg', mime: 'image/jpeg' };
-  }
-  // WEBP
-  if (
-    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-  ) {
-    return { ext: '.webp', mime: 'image/webp' };
-  }
-  return null;
-}
-
-app.post('/api/uploads/payment-proof', rateLimit(20), (req, res) => {
-  const parsed = proofSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid image payload.' });
-  }
-
-  const match = parsed.data.dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) {
-    return res.status(400).json({ error: 'Only PNG, JPEG, or WEBP proof images are allowed.' });
-  }
-
-  const buffer = Buffer.from(match[2], 'base64');
-  if (buffer.length > 2 * 1024 * 1024) {
-    return res.status(400).json({ error: 'Proof image must be 2 MB or smaller.' });
-  }
-
-  const detected = detectImageExtension(buffer);
-  if (!detected) {
-    return res.status(400).json({ error: 'File content does not match a supported image format.' });
-  }
-
-  const filename = `proof_${crypto.randomUUID()}${detected.ext}`;
-  const targetPath = path.resolve(PROOF_UPLOAD_DIR, filename);
-  if (!targetPath.startsWith(PROOF_UPLOAD_DIR + path.sep)) {
-    return res.status(400).json({ error: 'Invalid upload destination.' });
-  }
-
-  fs.writeFileSync(targetPath, buffer);
-  return res.json({ url: `/api/uploads/payment-proof/${filename}`, filename });
-});
-
-app.get('/api/uploads/payment-proof/:filename', (req, res) => {
-  const safeName = req.params.filename;
-  if (!/^proof_[a-f0-9-]+\.(png|jpg|webp)$/i.test(safeName)) {
-    return res.status(400).json({ error: 'Invalid filename.' });
-  }
-  const filePath = path.resolve(PROOF_UPLOAD_DIR, safeName);
-  if (!filePath.startsWith(PROOF_UPLOAD_DIR + path.sep) || !fs.existsSync(filePath)) {
-    return res.status(404).json({ error: 'Proof image not found.' });
-  }
-  res.sendFile(filePath);
-});
-
-// Minecraft Delivery Dispatch (Server-side secret boundary + idempotency + safe placeholders)
-const dispatchSchema = z.object({
-  idempotencyKey: z.string().min(6).max(160).regex(/^[a-zA-Z0-9_\-:]+$/),
-  orderCode: z.string().min(4).max(32),
-  playerName: z.string().min(3).max(24).regex(/^[a-zA-Z0-9_. ]+$/),
-  category: z.enum(['ranks', 'kits', 'keys', 'shards', 'coins', 'money']),
-  productName: z.string().min(1).max(100),
-  quantity: z.number().int().min(1).max(10000),
-  commandTemplate: z.string().min(1).max(300),
-});
+app.post('/api/uploads/payment-proof', (_req, res) => res.status(503).json({ error: 'Legacy uploads are disabled pending private file storage.' }));
+app.get('/api/uploads/payment-proof/:filename', (_req, res) => res.status(404).end());
 
 app.get('/api/delivery/status', (_req, res) => {
-  const webhookConfigured = Boolean(process.env.MC_DELIVERY_WEBHOOK_URL && process.env.MC_DELIVERY_API_SECRET);
-  const rconConfigured = Boolean(process.env.MC_RCON_HOST && process.env.MC_RCON_PASSWORD);
-  res.json({
-    host: process.env.MC_SERVER_HOST || 'nksmp.xyz',
-    port: process.env.MC_SERVER_PORT || '19149',
-    webhookConfigured,
-    rconConfigured,
-    mode: webhookConfigured ? 'webhook' : 'queued',
-    notice: webhookConfigured
-      ? 'Authenticated delivery webhook configured via server environment.'
-      : 'External Minecraft bridge not yet configured. Verified delivery jobs remain safely queued until MC_DELIVERY_WEBHOOK_URL and MC_DELIVERY_API_SECRET are set.',
-  });
+  return res.json({ configured: false, deliveryMode: 'disabled', message: 'Delivery is disabled in this development milestone.' });
 });
 
-app.post('/api/delivery/dispatch', rateLimit(30), async (req, res) => {
-  if (req.headers['x-requested-with'] !== 'XMLHttpRequest') {
-    return res.status(403).json({ error: 'Missing required request header.' });
-  }
-
-  const parsed = dispatchSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid delivery dispatch payload.', details: parsed.error.flatten() });
-  }
-
-  const { idempotencyKey, orderCode, playerName, category, productName, quantity, commandTemplate } = parsed.data;
-
-  // Guard duplicate deliveries
-  const existingRecord = dispatchedKeys.get(idempotencyKey);
-  if (existingRecord && existingRecord.status === 'delivered') {
-    return res.json({
-      status: 'delivered',
-      duplicatePrevented: true,
-      message: 'Already dispatched under this idempotency key.',
-    });
-  }
-
-  // Safely render preview command (strip newlines/semicolons from player/product values)
-  const cleanPlayer = playerName.replace(/[\r\n;]/g, '').trim();
-  const cleanProduct = productName.replace(/[\r\n;]/g, '').trim();
-  const renderedCommand = commandTemplate
-    .replaceAll('{player}', cleanPlayer)
-    .replaceAll('{quantity}', String(quantity))
-    .replaceAll('{product}', cleanProduct)
-    .replaceAll('{order_id}', orderCode);
-
-  const webhookUrl = (process.env.MC_DELIVERY_WEBHOOK_URL || '').trim();
-  const apiSecret = (process.env.MC_DELIVERY_API_SECRET || '').trim();
-
-  if (!webhookUrl || !apiSecret) {
-    const result = {
-      status: 'queued',
-      timestamp: new Date().toISOString(),
-      message: 'Held safely in delivery queue: configure MC_DELIVERY_WEBHOOK_URL and MC_DELIVERY_API_SECRET in server environment to enable live Minecraft command execution.',
-      commandPreview: renderedCommand,
-    };
-    dispatchedKeys.set(idempotencyKey, result);
-    return res.json(result);
-  }
-
-  // Validate webhook scheme against SSRF (allow only https:// external hosts, block loopback/private metadata)
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(webhookUrl);
-  } catch {
-    return res.status(500).json({ error: 'Configured MC_DELIVERY_WEBHOOK_URL is invalid.' });
-  }
-
-  const blockedHosts = ['localhost', '127.0.0.1', '0.0.0.0', '169.254.169.254'];
-  if (parsedUrl.protocol !== 'https:' || blockedHosts.includes(parsedUrl.hostname)) {
-    return res.status(500).json({ error: 'Delivery webhook must use a public HTTPS endpoint.' });
-  }
-
-  try {
-    const payload = JSON.stringify({
-      idempotencyKey,
-      orderCode,
-      playerName: cleanPlayer,
-      category,
-      productName: cleanProduct,
-      quantity,
-      command: renderedCommand,
-    });
-    const signature = crypto.createHmac('sha256', apiSecret).update(payload).digest('hex');
-
-    const upstream = await fetch(parsedUrl.toString(), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-NK-Signature': signature,
-        'Idempotency-Key': idempotencyKey,
-      },
-      body: payload,
-      signal: AbortSignal.timeout(8000),
-    });
-
-    if (!upstream.ok) {
-      return res.status(502).json({
-        status: 'failed',
-        commandPreview: renderedCommand,
-        error: `Minecraft bridge returned HTTP ${upstream.status}. Job kept in queue for retry.`,
-      });
-    }
-
-    const result = {
-      status: 'delivered',
-      timestamp: new Date().toISOString(),
-      message: 'Delivered via authenticated NK SMP server bridge.',
-      commandPreview: renderedCommand,
-    };
-    dispatchedKeys.set(idempotencyKey, result);
-    return res.json(result);
-  } catch (err) {
-    return res.status(502).json({
-      status: 'failed',
-      commandPreview: renderedCommand,
-      error: err instanceof Error ? err.message : 'Server bridge unreachable. Job remains queued.',
-    });
-  }
+app.post('/api/delivery/dispatch', requireAdminAuth, (_req, res) => {
+  return res.status(503).json({ error: 'Delivery disabled until trusted order validation and persistent job processing are implemented.' });
 });
 
-// ---------- Vite / Static Serving ----------
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {

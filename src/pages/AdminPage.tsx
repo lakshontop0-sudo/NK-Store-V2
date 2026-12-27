@@ -1,3 +1,4 @@
+import { RegionalPaymentManager } from '../components/RegionalPaymentManager.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Database, Eye, EyeOff, Lock, LogOut, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
@@ -26,7 +27,6 @@ import {
   AdminAuditTab,
   AdminCouponsTab,
   AdminDeliveryTab,
-  AdminPaymentsTab,
   AdminPoliciesTab,
   AdminStaffTab,
   AdminSupportTab,
@@ -433,7 +433,7 @@ export function AdminPage() {
         </div>
       </div>
 
-      {!hasFirestoreAdmin && tab !== 'access' && (
+      {!hasFirestoreAdmin && tab !== 'access' && tab !== 'payments' && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
           <p>
             You are unlocked with staff login <strong>@{staffUser.username}</strong>. Connect your authorized Google account to load & edit live database records (Orders, Products, Payments, Coupons, Delivery, Support).
@@ -823,7 +823,7 @@ export function AdminPage() {
           </div>
         )}
 
-        {tab === 'payments' && hasFirestoreAdmin && <AdminPaymentsTab actor={actor} notify={notify} />}
+        {tab === 'payments' && adminToken && effectiveRole && <RegionalPaymentManager token={adminToken} role={effectiveRole} notify={notify} />}
         {tab === 'coupons' && hasFirestoreAdmin && <AdminCouponsTab actor={actor} notify={notify} coupons={coupons} refreshCatalog={refreshCatalog} />}
         {tab === 'delivery' && hasFirestoreAdmin && <AdminDeliveryTab actor={actor} notify={notify} orders={orders} refreshOrders={loadOrdersAndTickets} />}
         {tab === 'support' && hasFirestoreAdmin && <AdminSupportTab actor={actor} notify={notify} tickets={tickets} refreshTickets={loadOrdersAndTickets} />}

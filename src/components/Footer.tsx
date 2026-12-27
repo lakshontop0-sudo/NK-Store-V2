@@ -90,11 +90,7 @@ export function Footer() {
                   Support Tickets
                 </button>
               </li>
-              <li>
-                <button type="button" onClick={() => navigate('admin')} className="text-[#d9a94e] hover:text-[#ecc472] transition-colors">
-                  Admin Panel
-                </button>
-              </li>
+
               <li className="pt-2 text-xs text-[#7e7a72]">
                 Regions: India (INR) · Pakistan (PKR)
               </li>

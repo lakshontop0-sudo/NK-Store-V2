@@ -23,7 +23,6 @@ import {
   updateUserProfile,
 } from '../lib/storeService.ts';
 import {
-  BOOTSTRAPPED_SUPER_ADMIN_EMAIL,
   DEFAULT_PKR_RATE,
   convertInrToRegional,
   getEffectiveInr,
@@ -271,14 +270,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         ]);
         setProfile(prof);
 
-        if (
-          fbUser.emailVerified &&
-          fbUser.email?.toLowerCase() === BOOTSTRAPPED_SUPER_ADMIN_EMAIL.toLowerCase()
-        ) {
-          setAdminRole('super_admin');
-        } else {
-          setAdminRole(adminDoc?.role || null);
-        }
+        setAdminRole(fbUser.emailVerified && adminDoc?.active ? adminDoc.role : null);
 
         // Merge any guest cart items into cloud cart
         setCart((localItems) => {

@@ -2,7 +2,7 @@
 
 ## 1. Core Data Invariants
 1. **Owner-Only PII**: A player can only read or update their own `/users/{uid}` and `/carts/{uid}` documents. Currency balances (`coinsBalance`, `shardsBalance`) can never be altered by the player.
-2. **Self-Role Escalation Impossible**: Players can never create or update documents inside `/admins/{uid}`. Super Admin is bootstrapped exclusively from verified runtime email (`lakshontop0@gmail.com` with `email_verified == true`) or existing `super_admin` assignment in `/admins/{uid}`.
+2. **Self-Role Escalation Impossible**: Players can never create or update documents inside `/admins/{uid}`. Super Admin requires a verified account and an active `super_admin` assignment in `/admins/{uid}`. The first assignment must be provisioned by a trusted Firebase project administrator.
 3. **Regional Isolation**:
    - `india_owner` can read/update `/orders` only where `region == 'IN'` and `/paymentConfigs/IN` only. Cannot read or write `/paymentConfigs/PK` or Pakistani orders.
    - `pakistan_owner` can read/update `/orders` only where `region == 'PK'` and `/paymentConfigs/PK` only. Cannot read or write `/paymentConfigs/IN` or Indian orders.
@@ -17,7 +17,7 @@
 2. Player updates `/users/{uid}` adding `role: "super_admin"` → DENIED (`hasOnly` + schema check).
 3. Player updates `/users/{uid}` changing `shardsBalance: 500` → DENIED (`affectedKeys().hasOnly`).
 4. Player creates `/admins/{uid}` assigning themselves `super_admin` → DENIED (super_admin only).
-5. Unverified email spoofing `lakshontop0@gmail.com` with `email_verified: false` → DENIED.
+5. Attempting admin access with an unverified email → DENIED.
 6. Player creates `/orders/{id}` with `status: "Delivered"` → DENIED (`status == 'Pending Payment'` required).
 7. Player updates `/orders/{id}` changing `status: "Payment Approved"` or `finalInr: 1` → DENIED.
 8. Player reads another player's order `/orders/{otherId}` → DENIED (`resource.data.userId == request.auth.uid`).

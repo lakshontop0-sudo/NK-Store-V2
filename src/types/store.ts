@@ -269,7 +269,6 @@ export type AppView =
   | 'policies'
   | 'admin';
 
-export const BOOTSTRAPPED_SUPER_ADMIN_EMAIL = 'lakshontop0@gmail.com';
 export const DEFAULT_PKR_RATE = 3.35;
 
 export function getEffectiveInr(priceInr: number, discountPercent = 0): number {

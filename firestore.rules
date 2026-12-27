@@ -35,9 +35,7 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isBootstrappedSuperAdmin() {
-      return isVerified() && request.auth.token.email == 'lakshontop0@gmail.com';
-    }
+
 
     function adminDocExists() {
       return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
@@ -48,8 +46,7 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isBootstrappedSuperAdmin() ||
-        (isVerified() && adminDocExists() && adminData().active == true && adminData().role == 'super_admin');
+      return isVerified() && adminDocExists() && adminData().active == true && adminData().role == 'super_admin';
     }
 
     function isIndiaOwner() {
@@ -427,13 +424,7 @@ service cloud.firestore {
         (isIndiaOwner() && existing().region == 'IN') ||
         (isPakistanOwner() && existing().region == 'PK')
       );
-      allow create: if isValidId(orderId)
-        && isSignedIn()
-        && isValidOrder(incoming())
-        && incoming().userId == request.auth.uid
-        && incoming().status == 'Pending Payment'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+      allow create: if false; // Stage 1: server-authoritative order creation not implemented yet.
       allow update: if isValidId(orderId) && isSignedIn() && isValidOrder(incoming()) && (
         // Action 1: Player submits payment reference/proof (cannot approve!)
         (

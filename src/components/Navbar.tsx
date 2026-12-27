@@ -4,7 +4,6 @@ import {
   Globe,
   Menu,
   Search,
-  ShieldCheck,
   ShoppingBag,
   User,
   X,
@@ -27,7 +26,6 @@ const MORE_NAV: { id: AppView; label: string }[] = [
   { id: 'orders', label: 'My Orders' },
   { id: 'account', label: 'My Account' },
   { id: 'support', label: 'Support' },
-  { id: 'admin', label: 'Admin Panel' },
 ];
 
 const ALL_MOBILE_NAV: { id: AppView; label: string }[] = [
@@ -42,7 +40,6 @@ const ALL_MOBILE_NAV: { id: AppView; label: string }[] = [
   { id: 'orders', label: 'My Orders' },
   { id: 'account', label: 'My Account' },
   { id: 'support', label: 'Support' },
-  { id: 'admin', label: 'Admin Panel' },
 ];
 
 export function Navbar() {
@@ -54,7 +51,6 @@ export function Navbar() {
     cartCount,
     setCartOpen,
     user,
-    adminRole,
     openAuthModal,
     searchQuery,
     setSearchQuery,
@@ -174,20 +170,6 @@ export function Navbar() {
             <span>{region === 'IN' ? 'IN · INR' : 'PK · PKR'}</span>
           </button>
 
-          {adminRole && (
-            <button
-              type="button"
-              onClick={() => handleNav('admin')}
-              className={`hidden md:inline-flex h-10 items-center gap-1.5 border px-3 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                view === 'admin'
-                  ? 'border-[#d9a94e] bg-[#d9a94e]/15 text-[#ecc472]'
-                  : 'border-[#d9a94e]/35 text-[#d9a94e] hover:bg-[#d9a94e]/10'
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Admin
-            </button>
-          )}
 
           <button
             type="button"

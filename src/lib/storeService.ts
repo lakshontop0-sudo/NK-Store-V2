@@ -424,22 +424,10 @@ export async function savePolicy(
 
 export async function fetchPublicPaymentInfo(region: RegionCode): Promise<PaymentConfig> {
   try {
-    const snap = await getDoc(doc(db, 'publicPaymentInfo', region));
-    if (snap.exists()) {
-      return snap.data() as PaymentConfig;
-    }
-  } catch {
-    // Fallback to server API env-driven config
-  }
-  try {
-    const resp = await fetch(`/api/payment-config/${region}`);
-    if (resp.ok) {
-      return (await resp.json()) as PaymentConfig;
-    }
-  } catch {
-    // Fallback to bundled placeholder
-  }
-  return INITIAL_PAYMENT_CONFIGS[region];
+    const response = await fetch(`/api/payment-config/${region}`, { cache: 'no-store' });
+    if (response.ok) return await response.json() as PaymentConfig;
+  } catch { /* pricing preview only */ }
+  return { ...INITIAL_PAYMENT_CONFIGS[region], qrImageUrl: '', paymentHandle: '', accountTitle: '' };
 }
 
 export async function fetchAdminPaymentConfig(region: RegionCode): Promise<PaymentConfig> {
