@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { playCelebrationSound, unlockCelebrationAudio } from '../lib/celebrationSound.ts';
+import { isPaymentApproved } from '../types/orderFlow.ts';
+import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, X, Volume2 } from 'lucide-react';
 import type { Order } from '../types/store.ts';
 import { STORE_IMAGES } from '../data/catalog.ts';
 import { StoreImage } from './StoreImage.tsx';
@@ -11,15 +13,17 @@ interface Props {
 }
 
 export function PurchaseCelebration({ order, onClose }: Props) {
+  const [soundPlayed,setSoundPlayed]=useState(false);
   useEffect(() => {
-    if (!order || order.status !== 'Delivered') return;
+    if (!order || !['Pending Payment','Delivered'].includes(order.status)&&!isPaymentApproved(order.status)) return;
+    setSoundPlayed(playCelebrationSound());
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
 
     const palette = ['#d9a94e', '#ecc472', '#f5f3ee', '#b8832c'];
     const burst = () => {
       void confetti({
-        particleCount: 55,
+        particleCount: 100,
         spread: 75,
         origin: { y: 0.6 },
         colors: palette,
@@ -27,8 +31,8 @@ export function PurchaseCelebration({ order, onClose }: Props) {
     };
     burst();
     const t1 = setTimeout(() => {
-      void confetti({ particleCount: 40, angle: 60, spread: 60, origin: { x: 0.1, y: 0.65 }, colors: palette });
-      void confetti({ particleCount: 40, angle: 120, spread: 60, origin: { x: 0.9, y: 0.65 }, colors: palette });
+      void confetti({ particleCount: 65, angle: 60, spread: 60, origin: { x: 0.1, y: 0.65 }, colors: palette });
+      void confetti({ particleCount: 65, angle: 120, spread: 60, origin: { x: 0.9, y: 0.65 }, colors: palette });
     }, 350);
     const t2 = setTimeout(burst, 850);
 
@@ -38,7 +42,10 @@ export function PurchaseCelebration({ order, onClose }: Props) {
     };
   }, [order]);
 
-  if (!order || order.status !== 'Delivered') return null;
+  if (!order || !['Pending Payment','Delivered'].includes(order.status)&&!isPaymentApproved(order.status)) return null;
+  const placed=order.status==='Pending Payment',delivered=order.status==='Delivered',test=order.testMode===true;
+  const heading=placed?'Order placed!':delivered?'Congratulations, '+order.minecraftUsername+'!':'Payment approved!';
+  const label=(test?'TEST · ':'')+(placed?'Order placed':delivered?'Delivery recorded':'Payment approved');
 
   const firstItem = order.items[0];
   const coinsTotal = order.items.reduce((s, i) => s + (i.coinsReward || 0) * i.quantity, 0);
@@ -73,16 +80,16 @@ export function PurchaseCelebration({ order, onClose }: Props) {
         <div className="px-6 pb-7 pt-2 text-center">
           <CheckCircle2 className="mx-auto mb-3 h-10 w-10 text-[#ecc472]" />
           <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#d9a94e] mb-1">
-            Order Delivered · {order.orderCode}
+            {label} · {order.orderCode}
           </p>
           <h2 id="celebration-title" className="font-[var(--font-display)] text-2xl sm:text-3xl font-bold text-[#f5f3ee] text-balance">
-            Congratulations, {order.minecraftUsername}!
+            {heading}
           </h2>
           <p className="mt-2 text-sm text-[#b4b0a7]">
-            Your {firstItem ? firstItem.name : 'NK SMP package'} has been verified and delivered to your {order.platform === 'bedrock' ? 'Bedrock' : 'Java'} account.
+            {test?(placed?'Your test order is ready for simulated payment. No money or Minecraft rewards are involved.':delivered?'Test delivery completed. No Minecraft items were granted.':'Test payment approved. No real money was collected.'):(placed?'Your order is saved. Complete payment and submit your proof in My Orders.':delivered?'Staff recorded fulfillment of your order.':'Your payment has been verified. Your order is awaiting manual delivery.')}
           </p>
 
-          {(coinsTotal > 0 || shardsTotal > 0) && (
+          {delivered&&!test&&(coinsTotal > 0 || shardsTotal > 0) && (
             <div className="mt-5 flex items-center justify-center gap-6 border-y border-white/10 py-3 text-sm tabular-nums">
               {coinsTotal > 0 && (
                 <div>
@@ -99,12 +106,13 @@ export function PurchaseCelebration({ order, onClose }: Props) {
             </div>
           )}
 
+          <button type="button" onClick={async()=>{if(await unlockCelebrationAudio())setSoundPlayed(playCelebrationSound());}} className="mt-4 inline-flex items-center gap-2 text-sm text-[#ecc472]"><Volume2 className="h-4 w-4"/>{soundPlayed?'Replay party sound':'Play party sound'}</button>
           <button
             type="button"
             onClick={onClose}
             className="mt-6 w-full py-3 bg-[#d9a94e] text-[#08080a] font-semibold text-sm hover:bg-[#ecc472] transition-colors"
           >
-            Continue to NK STORE
+            {placed?'View my order':'Continue to NK STORE'}
           </button>
         </div>
       </div>

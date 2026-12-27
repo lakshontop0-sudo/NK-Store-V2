@@ -133,6 +133,7 @@ export interface Order {
   verificationDate?: unknown;
   deliveredAt?: unknown;
   celebrationShown?: boolean;
+  paymentCelebrationShown?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

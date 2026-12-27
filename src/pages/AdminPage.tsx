@@ -1,3 +1,4 @@
+import { canTransition } from '../types/orderFlow.ts';
 import { AdminCustomers, AdminStoreSettings } from '../components/AdminStoreSettings.tsx';
 import { setAdminBearer, api } from '../lib/phase2Api.ts';
 import { RegionalPaymentManager } from '../components/RegionalPaymentManager.tsx';
@@ -615,8 +616,9 @@ export function AdminPage() {
                       />
                     </div>
 
+                    {selectedOrder.status==='Pending Payment'&&!selectedOrder.testMode&&<p className="text-amber-300">Waiting for the player to submit a payment reference and proof before review.</p>}
                     <div className="flex flex-wrap gap-2">
-                      <button
+                      {canTransition(selectedOrder.status,'Payment Approved',selectedOrder.testMode===true)&&(<button
                         type="button"
                         onClick={async () => {
                           try {
@@ -628,9 +630,9 @@ if(!window.confirm(selectedOrder.testMode?'Approve this test payment?':'Confirm 
                         }}
                         className="h-9 bg-emerald-600 px-3.5 font-semibold text-white"
                       >
-                        Approve Payment
-                      </button>
-                      <button
+                        {selectedOrder.testMode?'Approve Test Payment':'Approve Payment'}
+                      </button>)}
+                      {canTransition(selectedOrder.status,'Payment Rejected',selectedOrder.testMode===true)&&(<button
                         type="button"
                         onClick={async () => {
                           try {
@@ -641,9 +643,9 @@ await adminUpdateOrder(selectedOrder, { status: 'Payment Rejected', adminNotes: 
                         }}
                         className="h-9 bg-rose-600 px-3.5 font-semibold text-white"
                       >
-                        Reject Payment
-                      </button>
-                      <button
+                        {selectedOrder.testMode?'Reject Test Payment':'Reject Payment'}
+                      </button>)}
+                      {canTransition(selectedOrder.status,'Queued for Delivery',selectedOrder.testMode===true)&&(<button
                         type="button"
                         onClick={async () => {
                           try {
@@ -654,9 +656,9 @@ await adminUpdateOrder(selectedOrder, { status: 'Queued for Delivery', deliveryS
                         }}
                         className="h-9 bg-[#d9a94e] px-3.5 font-semibold text-[#08080a]"
                       >
-                        Queue Delivery
-                      </button>
-                      <button
+                        {selectedOrder.testMode?'Queue Test Delivery':'Queue Delivery'}
+                      </button>)}
+                      {canTransition(selectedOrder.status,'Delivered',selectedOrder.testMode===true)&&(<button
                         type="button"
                         onClick={async () => {
                           try {
@@ -668,9 +670,9 @@ if(!window.confirm(selectedOrder.testMode?'Mark test order as delivered? No Mine
                         }}
                         className="h-9 border border-emerald-400/50 px-3.5 text-emerald-400"
                       >
-                        Mark Delivered
-                      </button>
-                      <button
+                        {selectedOrder.testMode?'Mark Test Delivered':'Mark Delivered'}
+                      </button>)}
+                      {canTransition(selectedOrder.status,'Refunded',selectedOrder.testMode===true)&&(<button
                         type="button"
                         onClick={async () => {
                           try {
@@ -682,8 +684,8 @@ if(!window.confirm('Confirm that the refund was already completed externally.'))
                         }}
                         className="h-9 border border-white/20 px-3.5 text-[#d8d4cb]"
                       >
-                        Refund
-                      </button>
+                        {selectedOrder.testMode?'Record Test Refund':'Refund'}
+                      </button>)}
                     </div>
                   </div>
                 )}

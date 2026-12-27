@@ -1,3 +1,5 @@
+import { unlockCelebrationAudio } from '../lib/celebrationSound.ts';
+import type { Order } from '../types/store.ts';
 import { useEffect, useState } from 'react';
 import { api } from '../lib/phase2Api.ts';
 import { useStore } from '../context/StoreContext.tsx';
@@ -5,7 +7,7 @@ import { PAYMENT_LABELS, type RegionalPaymentMethod } from '../types/payment.ts'
 import { convertInrToRegional, formatMoney, getEffectiveInr } from '../types/store.ts';
 
 export function CheckoutPage() {
-  const { cart, region, setRegion, pkrRate, subtotalInr, discountInr, finalInr, navigate, user, profile, guestMcUsername, guestPlatform, openAuthModal, couponCode, clearCart, notify } = useStore();
+  const { cart, region, setRegion, pkrRate, subtotalInr, discountInr, finalInr, navigate, user, profile, guestMcUsername, guestPlatform, openAuthModal, couponCode, clearCart, notify, setCelebrationOrder } = useStore();
   const [methods,setMethods] = useState<RegionalPaymentMethod[]>([]);
   const [selectedId,setSelectedId] = useState('');
   const [loading,setLoading] = useState(true);
@@ -14,7 +16,7 @@ export function CheckoutPage() {
   const [testMode,setTestMode]=useState(true),[busy,setBusy]=useState(false);
   const [mc,setMc]=useState(profile?.minecraftUsername||guestMcUsername||''),[platform,setPlatform]=useState(profile?.platform||guestPlatform);
   const [requestId,setRequestId]=useState(()=>crypto.randomUUID());
-  const checkout=async()=>{if(!user){openAuthModal();return;}if(!selected||!cart.length)return;setBusy(true);setError('');try{await api('/checkout','POST',{region,platform,minecraftUsername:mc,items:cart.map(i=>({productId:i.productId,quantity:i.quantity})),couponCode,paymentMethodId:selected.id,expectedTotal:convertInrToRegional(finalInr,region,pkrRate),requestId});clearCart();notify('Order created. Open the order to submit proof.','success');navigate('orders');}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
+  const checkout=async()=>{if(!user){openAuthModal();return;}if(!selected||!cart.length)return;void unlockCelebrationAudio();setBusy(true);setError('');try{const order=await api<Order>('/checkout','POST',{region,platform,minecraftUsername:mc,items:cart.map(i=>({productId:i.productId,quantity:i.quantity})),couponCode,paymentMethodId:selected.id,expectedTotal:convertInrToRegional(finalInr,region,pkrRate),requestId});clearCart();navigate('orders');setCelebrationOrder(order);}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
   useEffect(()=>{setRequestId(crypto.randomUUID());},[region,cart,couponCode,selectedId,mc,platform]);
   useEffect(()=>{
     const controller = new AbortController();

@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { unlockCelebrationAudio } from '../lib/celebrationSound.ts';
+import { isPaymentApproved } from '../types/orderFlow.ts';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { PackageCheck, Printer, Sparkles, Upload } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import {
@@ -7,7 +9,7 @@ import {
   fetchPublicPaymentInfo,
   formatDate,
   markCelebrationShown,
-  submitPaymentProof,
+  submitPaymentProof, simulateTestPayment,
 } from '../lib/storeService.ts';
 import { formatMoney, type Order, type PaymentConfig } from '../types/store.ts';
 
@@ -40,25 +42,30 @@ export function OrdersPage() {
   const [qrConfig, setQrConfig] = useState<PaymentConfig | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const loadOrders = useCallback(async () => {
+  const seenCelebrations=useRef(new Set<string>());
+  const loadOrders = useCallback(async (silent=false) => {
     if (!user) return;
-    setLoading(true);
+    if(!silent)setLoading(true);
     try {
       const list = await fetchPlayerOrders(user.uid);
       setOrders(list);
-      // Automatically show celebration once for newly Delivered orders only
-      const undismissed = list.find((o) => o.status === 'Delivered' && !o.celebrationShown);
-      if (undismissed && undismissed.id) {
+      setActiveOrderId(current=>current||list[0]?.id||null);
+      const undismissed = list.find(o=>o.id&&o.status==='Delivered'&&!o.celebrationShown&&!seenCelebrations.current.has(o.id+':delivery')) || list.find(o=>o.id&&isPaymentApproved(o.status)&&!o.paymentCelebrationShown&&!seenCelebrations.current.has(o.id+':payment'));
+      if(undismissed?.id&&document.visibilityState==='visible'){
+        const stage=undismissed.status==='Delivered'?'delivery':'payment';
+        seenCelebrations.current.add(undismissed.id+':'+stage);
         setCelebrationOrder(undismissed);
-        void markCelebrationShown(undismissed.id);
+        void markCelebrationShown(undismissed.id,stage).catch(()=>{});
       }
-    } catch(e){notify((e as Error).message,'error');} finally {
-      setLoading(false);
+    } catch(e){if(!silent)notify((e as Error).message,'error');} finally {
+      if(!silent)setLoading(false);
     }
   }, [user, setCelebrationOrder,notify]);
 
   useEffect(() => {
     void loadOrders();
+    const timer=setInterval(()=>{if(document.visibilityState==='visible')void loadOrders(true);},12000);
+    return ()=>clearInterval(timer);
   }, [loadOrders]);
 
   const activeOrder = orders.find((o) => o.id === activeOrderId) || null;
@@ -146,7 +153,7 @@ export function OrdersPage() {
         </div>
         <button
           type="button"
-          onClick={() => void loadOrders()}
+          onClick={() => {void unlockCelebrationAudio();void loadOrders();}}
           className="h-10 border border-white/15 px-4 text-xs font-medium text-[#f5f3ee] hover:border-[#d9a94e]"
         >
           Refresh Status
@@ -221,10 +228,10 @@ export function OrdersPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {activeOrder.status === 'Delivered' && (
+                    {(activeOrder.status === 'Delivered'||isPaymentApproved(activeOrder.status)) && (
                       <button
                         type="button"
-                        onClick={() => setCelebrationOrder(activeOrder)}
+                        onClick={() => {void unlockCelebrationAudio();setCelebrationOrder(activeOrder);}}
                         className="inline-flex h-9 items-center gap-1.5 bg-[#d9a94e] px-3 text-xs font-semibold text-[#08080a]"
                       >
                         <Sparkles className="h-3.5 w-3.5" />
@@ -275,6 +282,7 @@ export function OrdersPage() {
                   </div>
                 )}
 
+                {activeOrder.testMode&&(activeOrder.status==='Pending Payment'||activeOrder.status==='Payment Rejected')&&<div className="border border-amber-400/30 p-4 space-y-2"><p className="text-sm text-amber-300">Test order — no payment needed. Simulate a payment to send it for admin approval.</p><button disabled={busy} type="button" onClick={async()=>{if(!activeOrder.id)return;void unlockCelebrationAudio();setBusy(true);try{await simulateTestPayment(activeOrder.id);notify('Test payment submitted.','success');await loadOrders();}catch(e){notify((e as Error).message,'error');}finally{setBusy(false);}}} className="bg-[#d9a94e] text-[#08080a] px-4 py-3 font-semibold">Simulate test payment</button></div>}
                 {(activeOrder.status === 'Pending Payment'||activeOrder.status === 'Payment Rejected') && (
                   <form onSubmit={handleSubmitRef} className="space-y-4 border-t border-white/10 pt-4">
                     <p className="text-xs text-[#ecc472]">
