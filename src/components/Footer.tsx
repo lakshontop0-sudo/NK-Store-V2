@@ -30,7 +30,7 @@ export function Footer() {
   return (
     <footer className="border-t border-[#d9a94e]/15 bg-[#0b0c10] text-[#b4b0a7]">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-7 md:grid-cols-2 lg:grid-cols-4">
           {/* Brand & Server Details */}
           <div>
             <h3 className="font-[var(--font-display)] text-lg font-bold tracking-[0.12em] text-[#f5f3ee]">
@@ -123,7 +123,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-[#7e7a72] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} NK SMP · NK STORE. Not affiliated with Mojang AB or Microsoft.</p>
-          <p>Server: nksmp.xyz · Port 19149 · Social links configurable by owner</p>
+          <p>Server: nksmp.xyz · Port 19149</p>
         </div>
       </div>
     </footer>

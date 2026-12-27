@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../context/StoreContext.tsx';
 import { convertInrToRegional, formatMoney, getEffectiveInr, type ProductCategory } from '../types/store.ts';
 import { ProductCard } from '../components/ProductCard.tsx';
-import { PlayerSessionBar } from '../components/PlayerSessionBar.tsx';
+import { ExtraKitPreviews } from '../components/KitPreview.tsx';
+import { Star } from 'lucide-react';
 import { CategorySelector } from '../components/CategorySelector.tsx';
 
 interface Props {
@@ -46,9 +47,9 @@ export function CatalogPage({ category }: Props) {
   const [showAllSearch, setShowAllSearch] = useState(false);
 
   useEffect(() => {
-    setShowAllSearch(false);
+    setShowAllSearch(!!searchQuery);
     setKeyFilter('ALL');
-  }, [category]);
+  }, [category,searchQuery]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -81,24 +82,12 @@ export function CatalogPage({ category }: Props) {
   const activeCoupons = coupons.filter((c) => c.active);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {/* Quick Player Session & Category Switcher */}
-      <div className="mb-8 space-y-3">
-        <PlayerSessionBar />
-        <CategorySelector />
-      </div>
-
-      <div className="border-b border-white/10 pb-6">
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#d9a94e]">NK STORE Catalogue</p>
-        <h1 className="mt-1 font-[var(--font-display)] text-3xl sm:text-4xl font-bold text-[#f5f3ee]">
-          {copy.title}
-        </h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-[#9e9a92]">
-          {copy.subtitle}
-        </p>
-
-        {/* Controls */}
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="nkWidth shopLayout">
+      <CategorySelector />
+      <div className="shopMain">
+      <div>
+        <div className="sectionTop"><h1><Star fill="currentColor"/>{searchQuery&&showAllSearch?'Search results':copy.title}</h1></div>
+        {(category==='keys'||searchQuery)&&<div className="flex flex-wrap items-center justify-between gap-4 mb-5">
           {category === 'keys' && (
             <div className="inline-flex flex-wrap gap-1 border border-white/10 bg-[#121319] p-1">
               {(['ALL', 'Matrix', 'Special', 'Cherry'] as const).map((tab) => (
@@ -140,7 +129,7 @@ export function CatalogPage({ category }: Props) {
               </button>
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Coupons Section on Offers page */}
@@ -181,13 +170,13 @@ export function CatalogPage({ category }: Props) {
 
       {/* Product Grid */}
       {catalogLoading ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="packGrid">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-96 border border-white/10 nk-skeleton" />
           ))}
         </div>
       ) : filteredProducts.length > 0 ? (
-        <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="packGrid">
           {filteredProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
@@ -209,6 +198,8 @@ export function CatalogPage({ category }: Props) {
           </button>
         </div>
       )}
+
+      {category === 'kits' && !searchQuery && <ExtraKitPreviews/>}
 
       {/* Full Rank Comparison on Ranks page */}
       {category === 'ranks' && !searchQuery && (
@@ -254,6 +245,7 @@ export function CatalogPage({ category }: Props) {
           </div>
         </section>
       )}
+    </div>
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function AnnouncementBar() {
           onClick={() => void copyCode()}
           className="hover:underline"
         >
-          NK SMP STORE IS LIVE! Use Code <span className="font-mono font-bold">{code}</span> for {label}
+          Use code <span className="font-mono font-bold">{code}</span> for {label}
         </button>
         <button
           type="button"

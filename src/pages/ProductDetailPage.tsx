@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ArrowLeft, Check, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { convertInrToRegional, formatMoney, getEffectiveInr } from '../types/store.ts';
-import { StoreImage } from '../components/StoreImage.tsx';
+import { Emblem } from '../components/Pixel.tsx';
+import { KitPreviewButton, previewFor } from '../components/KitPreview.tsx';
 
 export function ProductDetailPage() {
   const { products, selectedProductId, region, pkrRate, addToCart, navigate, user, openAuthModal } = useStore();
@@ -11,6 +12,7 @@ export function ProductDetailPage() {
   const product = products.find((p) => p.id === selectedProductId) || products[0];
   if (!product) return null;
 
+  const kitPreview=previewFor(product);
   const baseRegional = convertInrToRegional(product.priceInr, region, pkrRate);
   const unitInr = getEffectiveInr(product.priceInr, product.discountPercent);
   const unitRegional = convertInrToRegional(unitInr, region, pkrRate);
@@ -27,7 +29,7 @@ export function ProductDetailPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className={'mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8'+(kitPreview?' kitProductDetail':'')}>
       <button
         type="button"
         onClick={() => navigate(product.category)}
@@ -40,9 +42,8 @@ export function ProductDetailPage() {
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
         {/* Artwork Column */}
         <div className="lg:col-span-6">
-          <div className="overflow-hidden border border-white/10 bg-[#14151b] aspect-[4/3]">
-            <StoreImage src={product.imageUrl} alt={product.name} label={product.name} />
-          </div>
+          {kitPreview&&product.category==='kits'?<div className="kitDetailArt"><KitPreviewButton preview={kitPreview} thumbnail/></div>:<div className="detailArt"><Emblem product={product} /></div>}
+          {kitPreview&&<div className="kitDetailAction"><KitPreviewButton preview={kitPreview}/></div>}
 
           {product.category === 'keys' && (
             <div className="mt-6 border border-white/10 bg-[#121319] p-5 text-xs leading-relaxed text-[#b4b0a7]">
@@ -141,7 +142,7 @@ export function ProductDetailPage() {
                 </ul>
               ) : (
                 <p className="text-xs text-[#9e9a92]">
-                  Kit contents await owner confirmation. Administrators can configure exact armour, weapons, tools, and enchantments inside the Admin Console.
+                  {kitPreview ? 'Open the in-game preview to see the inventory. Exact enchantment details are not yet listed.' : 'Kit contents await owner confirmation.'}
                 </p>
               )}
             </div>

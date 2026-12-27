@@ -1,18 +1,10 @@
 import { useState } from 'react';
-import { Check, Gamepad2, ShoppingBag, User, X } from 'lucide-react';
+import { Check, Gamepad2, User, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { formatMoney } from '../types/store.ts';
+
 
 function PlayerAvatar({ name }: { name: string }) {
-  const initial = (name || 'G').trim().charAt(0).toUpperCase();
-  return (
-    <span
-      aria-hidden="true"
-      className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#d9a94e]/45 bg-[#1b1915] font-[var(--font-display)] text-base font-bold text-[#ecc472]"
-    >
-      {initial}
-    </span>
-  );
+  return <span className="playerHead" aria-hidden="true"><i/></span>
 }
 
 export function PlayerSessionBar() {
@@ -23,10 +15,6 @@ export function PlayerSessionBar() {
     guestPlatform,
     setGuestPlayer,
     saveProfilePreferences,
-    cartCount,
-    finalRegional,
-    region,
-    setCartOpen,
     notify,
   } = useStore();
 
@@ -64,40 +52,10 @@ export function PlayerSessionBar() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-[#d9a94e]/25 bg-[#111218]/90 px-4 py-3 backdrop-blur-sm">
-        <button
-          type="button"
-          onClick={openEditor}
-          className="flex min-w-0 items-center gap-3 text-left group"
-        >
-          <PlayerAvatar name={activeName || 'G'} />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#f5f3ee] group-hover:text-[#ecc472] transition-colors">
-              {activeName ? activeName : 'Guest'}
-            </p>
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#d9a94e]">
-              {activeName ? `${activePlatform === 'bedrock' ? 'Bedrock' : 'Java'} · Tap to switch` : 'Click to enter username'}
-            </p>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCartOpen(true)}
-          className="flex items-center gap-2.5 border border-white/10 bg-[#181922] px-3.5 py-2 text-right hover:border-[#d9a94e]/50 transition-colors"
-        >
-          <ShoppingBag className="h-4 w-4 text-[#d9a94e]" />
-          <div>
-            <p className="text-xs font-semibold text-[#f5f3ee] leading-tight">
-              {activeName ? `${activeName}'s Cart` : 'Your Cart'}
-            </p>
-            <p className="text-[11px] font-mono tabular-nums text-[#ecc472]">
-              {cartCount} {cartCount === 1 ? 'item' : 'items'} · {formatMoney(finalRegional, region)}
-            </p>
-          </div>
-        </button>
-      </div>
-
+      <button className="playerBtn" onClick={openEditor}>
+        <PlayerAvatar name={activeName}/>
+        <span><b>{activeName || 'Guest'}</b><small>{activeName?(activePlatform==='bedrock'?'Bedrock':'Java')+' · Switch player':'Enter username'}</small></span>
+      </button>
       {/* Username Entry Modal */}
       {modalOpen && (
         <div

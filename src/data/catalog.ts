@@ -1,13 +1,13 @@
 import type { Coupon, DeliveryConfig, PaymentConfig, PolicyPage, Product } from '../types/store.ts';
 
-// Exact generated asset paths from Phase 1
+// Legacy fields stay blank. The storefront draws pixel badges.
 export const STORE_IMAGES = {
-  heroCastle: '/src/assets/images/hero_nk_castle_1797790106890.jpg',
-  rankArmor: '/src/assets/images/rank_armor_collection_1797790106044.jpg',
-  rankExotic: '/src/assets/images/rank_exotic_crown_1797790106564.jpg',
-  kitVault: '/src/assets/images/kit_combat_vault_1797790106529.jpg',
-  keysCrate: '/src/assets/images/keys_treasure_crate_1797790107518.jpg',
-  currencyTreasury: '/src/assets/images/currency_coins_shards_1797790107186.jpg',
+  heroCastle: '',
+  rankArmor: '',
+  rankExotic: '',
+  kitVault: '',
+  keysCrate: '',
+  currencyTreasury: '',
 } as const;
 
 export const SERVER_INFO = {
@@ -26,7 +26,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: 'PARROT',
     category: 'ranks',
     subcategory: 'Lifetime Rank',
-    description: 'Entry lifetime rank for NK SMP with enchanted diamond armour and starter Coins and Shards rewards. Proposed pricing — editable by Super Admin.',
+    description: 'Entry lifetime rank for NK SMP with enchanted diamond armour and starter Coins and Shards rewards.',
     priceInr: 99,
     discountPercent: 0,
     imageUrl: STORE_IMAGES.rankArmor,
@@ -52,7 +52,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: 'CRYPTIC',
     category: 'ranks',
     subcategory: 'Lifetime Rank',
-    description: 'Upgraded lifetime diamond rank with Protection IV defence. Includes all confirmed benefits of PARROT. Proposed pricing — editable by Super Admin.',
+    description: 'Upgraded lifetime diamond rank with Protection IV defence. Includes all confirmed benefits of PARROT.',
     priceInr: 199,
     discountPercent: 0,
     imageUrl: STORE_IMAGES.rankArmor,
@@ -78,7 +78,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: 'COCONUT',
     category: 'ranks',
     subcategory: 'Lifetime Rank',
-    description: 'Step into forged Netherite protection with Protection IV and lifetime status across NK SMP. Proposed pricing — editable by Super Admin.',
+    description: 'Step into forged Netherite protection with Protection IV and lifetime status across NK SMP.',
     priceInr: 299,
     discountPercent: 0,
     imageUrl: STORE_IMAGES.rankArmor,
@@ -104,7 +104,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: 'CRAB',
     category: 'ranks',
     subcategory: 'Lifetime Rank',
-    description: 'High-tier lifetime Netherite rank featuring Protection V armour and substantial currency grants. Proposed pricing — editable by Super Admin.',
+    description: 'High-tier lifetime Netherite rank featuring Protection V armour and substantial currency grants.',
     priceInr: 449,
     discountPercent: 0,
     imageUrl: STORE_IMAGES.rankArmor,
@@ -130,7 +130,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     name: 'EXOTIC',
     category: 'ranks',
     subcategory: '30-Day Rank',
-    description: 'Top seasonal rank featuring Protection VI. Armour type awaits final confirmation from the NK SMP owner. Proposed pricing — editable by Super Admin.',
+    description: 'Top seasonal rank featuring Protection VI. Armour type awaits final confirmation from the NK SMP owner.',
     priceInr: 699,
     discountPercent: 0,
     imageUrl: STORE_IMAGES.rankExotic,
