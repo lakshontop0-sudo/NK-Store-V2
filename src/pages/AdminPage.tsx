@@ -194,7 +194,7 @@ export function AdminPage() {
       setSetupRequired(false);
       setLoginPassword('');
       setLoginConfirm('');
-      setTab(data.staff.role === 'super_admin' && !hasFirestoreAdmin ? 'access' : 'overview');
+      setTab('payments');
       notify(`Welcome, ${data.staff.displayName}.`, 'success');
     } catch {
       setAuthError('Network error while signing in. Please try again.');
@@ -362,7 +362,7 @@ export function AdminPage() {
     { id: 'audit', label: 'Audit Logs', superOnly: true },
   ];
 
-  const visibleTabs = tabs.filter((t) => !t.superOnly || effectiveRole === 'super_admin');
+  const visibleTabs = tabs.filter((t) => (t.id === 'payments' || t.id === 'access') && (!t.superOnly || effectiveRole === 'super_admin'));
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -433,20 +433,7 @@ export function AdminPage() {
         </div>
       </div>
 
-      {!hasFirestoreAdmin && tab !== 'access' && tab !== 'payments' && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
-          <p>
-            You are unlocked with staff login <strong>@{staffUser.username}</strong>. Connect your authorized Google account to load & edit live database records (Orders, Products, Payments, Coupons, Delivery, Support).
-          </p>
-          <button
-            type="button"
-            onClick={openAuthModal}
-            className="h-9 bg-[#d9a94e] px-4 text-xs font-bold text-[#08080a] hover:bg-[#ecc472] whitespace-nowrap"
-          >
-            Connect Google Account
-          </button>
-        </div>
-      )}
+      <p className="mt-5 text-xs text-amber-200">Isolated Phase 1 preview: only regional payment configuration and staff access are enabled. Orders, player accounts and other live data are not connected to the original store.</p>
 
       {/* Horizontal scrollable tab strip (mobile-friendly) */}
       <div className="mt-5 flex gap-1.5 overflow-x-auto pb-2">

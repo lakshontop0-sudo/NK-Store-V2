@@ -21,7 +21,7 @@ The payment manager uses PostgreSQL and automatically creates `nk_payment_method
 - No real-money checkout or client-created orders. Deploying the updated Firestore rules separately is necessary to deny new direct Firestore order writes; no existing Firebase rules have been deployed by this branch.
 - External delivery dispatch and legacy proof upload/download endpoints disabled. The old prototype shared its proof-upload endpoint for product images, so that upload is also disabled pending replacement private/public asset upload routes.
 - First-visit public admin registration disabled; initial owner is provisioned by environment.
-- Existing Firebase catalog, account and support features are retained during migration. Firebase super-admin access requires an active role document manually provisioned in a separate test Firebase project; the old hardcoded owner email has been removed. The PostgreSQL payment tables do not migrate them automatically.
+- Phase 1 uses the bundled catalog and guest cart. The browser no longer initializes the prototype's Firebase configuration, and player sign-in and legacy Firestore admin tabs are disabled. The regional payment manager uses the separate PostgreSQL test database. No separate Firebase project is required to demonstrate Phase 1.
 - Staff credentials remain in the existing local staff file; this is not the final production identity architecture. Current payment audit is stored but not yet displayed in the legacy Audit Logs view.
 
 ## Remaining milestones

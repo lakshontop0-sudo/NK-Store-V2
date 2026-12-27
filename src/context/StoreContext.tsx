@@ -228,15 +228,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const [prods, coups, pols, pkInfo] = await Promise.all([
-        fetchProducts(),
-        fetchCoupons(),
-        fetchPolicies(),
-        fetchPublicPaymentInfo('PK'),
-      ]);
-      setProducts(prods);
-      setCoupons(coups);
-      setPolicies(pols);
+      const pkInfo = await fetchPublicPaymentInfo('PK');
+      setProducts(INITIAL_PRODUCTS);
+      setCoupons(INITIAL_COUPONS);
+      setPolicies(INITIAL_POLICIES);
       if (pkInfo?.exchangeRate && pkInfo.exchangeRate > 0) {
         setPkrRate(pkInfo.exchangeRate);
       }
@@ -245,63 +240,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Boot connection probe & initial catalog fetch
-  useEffect(() => {
-    void testFirestoreConnection();
-    void refreshCatalog();
-  }, [refreshCatalog]);
-
-  // Auth listener & role resolution
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      setUser(fbUser);
-      if (!fbUser) {
-        setProfile(null);
-        setAdminRole(null);
-        setAuthReady(true);
-        return;
-      }
-
-      try {
-        const [prof, adminDoc, cloudCart] = await Promise.all([
-          fetchOrCreateUserProfile(fbUser.uid, fbUser.email || '', fbUser.displayName || 'Player', region),
-          fetchAdminRole(fbUser.uid),
-          loadCloudCart(fbUser.uid),
-        ]);
-        setProfile(prof);
-
-        setAdminRole(fbUser.emailVerified && adminDoc?.active ? adminDoc.role : null);
-
-        // Merge any guest cart items into cloud cart
-        setCart((localItems) => {
-          const map = new Map<string, CartItem>();
-          for (const item of cloudCart.items) map.set(item.productId, item);
-          for (const item of localItems) {
-            if (map.has(item.productId)) {
-              const prev = map.get(item.productId)!;
-              map.set(item.productId, { ...prev, quantity: Math.min(99, prev.quantity + item.quantity) });
-            } else {
-              map.set(item.productId, item);
-            }
-          }
-          const merged = Array.from(map.values());
-          void saveCloudCart(fbUser.uid, merged, cloudCart.couponCode || '');
-          return merged;
-        });
-        if (cloudCart.couponCode) setCouponCode(cloudCart.couponCode);
-        try {
-          localStorage.removeItem(GUEST_CART_KEY);
-        } catch {
-          // ignore
-        }
-      } catch (err) {
-        console.error('Auth hydration error:', err);
-      } finally {
-        setAuthReady(true);
-      }
-    });
-    return () => unsub();
-  }, [region]);
+  // Keep this deployment isolated from the prototype. Only the local guest cart
+  // and the PostgreSQL payment API are active in Phase 1.
+  useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
+  useEffect(() => { setUser(null); setProfile(null); setAdminRole(null); setAuthReady(true); }, []);
 
   // Persist cart changes
   useEffect(() => {
@@ -336,39 +278,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [user, setRegion, notify]
   );
 
-  const loginWithGoogle = useCallback(async () => {
-    await signInWithPopup(auth, googleProvider);
-    setAuthModalOpen(false);
-    notify('Signed in to NK STORE.', 'success');
-  }, [notify]);
-
-  const loginWithEmail = useCallback(async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email.trim(), password);
-    setAuthModalOpen(false);
-    notify('Signed in successfully.', 'success');
-  }, [notify]);
-
-  const registerWithEmail = useCallback(async (name: string, email: string, password: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    if (name.trim()) {
-      await updateProfile(cred.user, { displayName: name.trim().slice(0, 80) });
-    }
-    setAuthModalOpen(false);
-    notify('Account created. Welcome to NK STORE!', 'success');
-  }, [notify]);
-
-  const requestPasswordReset = useCallback(async (email: string) => {
-    await sendPasswordResetEmail(auth, email.trim());
-    notify('Password reset email sent. Check your inbox.', 'info');
-  }, [notify]);
-
+  const unavailable = useCallback(async () => {
+    throw new Error('Player accounts are disabled in the isolated Phase 1 preview.');
+  }, []);
+  const loginWithGoogle = unavailable;
+  const loginWithEmail = unavailable;
+  const registerWithEmail = unavailable;
+  const requestPasswordReset = unavailable;
   const logout = useCallback(async () => {
-    await signOut(auth);
+    setUser(null);
     setProfile(null);
     setAdminRole(null);
     setView('home');
-    notify('Signed out.', 'info');
-  }, [notify]);
+  }, []);
 
   // Cart math
   const subtotalInr = useMemo(
@@ -501,7 +423,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     profile,
     adminRole,
     authModalOpen,
-    openAuthModal: () => setAuthModalOpen(true),
+    openAuthModal: () => notify('Player sign-in will be available in a later phase. This is an isolated preview.', 'info'),
     closeAuthModal: () => setAuthModalOpen(false),
     loginWithGoogle,
     loginWithEmail,

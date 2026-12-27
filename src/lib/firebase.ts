@@ -1,12 +1,17 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import { disableNetwork, getFirestore } from 'firebase/firestore';
 
-const app = initializeApp(firebaseConfig);
-
-// Pass explicit firestoreDatabaseId per provisioned database
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+// Phase 1 is an isolated demonstration: never initialize the original store's
+// Firebase project or use its account/data. The dummy named app has no backend.
+const app = initializeApp({
+  apiKey: 'preview-only-no-real-api-key',
+  projectId: 'demo-nk-store-v2',
+  authDomain: 'demo-nk-store-v2.invalid',
+  appId: 'preview-only',
+}, 'nk-store-v2-preview');
+export const db = getFirestore(app);
+void disableNetwork(db).catch(() => { /* no real backend is configured */ });
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -64,14 +69,5 @@ export function handleFirestoreError(
 }
 
 export async function testFirestoreConnection(): Promise<boolean> {
-  try {
-    await getDocFromServer(doc(db, 'meta', 'seedState'));
-    return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.toLowerCase().includes('the client is offline')) {
-      console.error('Firestore client appears offline. Verify firebase-applet-config.json.');
-      return false;
-    }
-    return true;
-  }
+  return false;
 }
