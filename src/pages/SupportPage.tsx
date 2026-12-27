@@ -79,8 +79,8 @@ export function SupportPage() {
 
   const handleUpload = async (file: File | null) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      notify('Evidence image must be 2 MB or smaller.', 'error');
+    if (file.size > 256 * 1024) {
+      notify('Evidence image must be 256 KB or smaller.', 'error');
       return;
     }
     try {
@@ -90,7 +90,7 @@ export function SupportPage() {
         reader.onerror = () => reject(new Error('Could not read file'));
         reader.readAsDataURL(file);
       });
-      const res = await fetch('/api/uploads/payment-proof', {
+      const res = await fetch('/api/v2/player/proofs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dataUrl }),

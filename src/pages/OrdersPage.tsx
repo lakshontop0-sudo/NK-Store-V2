@@ -52,10 +52,10 @@ export function OrdersPage() {
         setCelebrationOrder(undismissed);
         void markCelebrationShown(undismissed.id);
       }
-    } finally {
+    } catch(e){notify((e as Error).message,'error');} finally {
       setLoading(false);
     }
-  }, [user, setCelebrationOrder]);
+  }, [user, setCelebrationOrder,notify]);
 
   useEffect(() => {
     void loadOrders();
@@ -63,13 +63,7 @@ export function OrdersPage() {
 
   const activeOrder = orders.find((o) => o.id === activeOrderId) || null;
 
-  useEffect(() => {
-    if (!activeOrder || activeOrder.status !== 'Pending Payment') {
-      setQrConfig(null);
-      return;
-    }
-    void fetchPublicPaymentInfo(activeOrder.region).then(setQrConfig);
-  }, [activeOrder]);
+  useEffect(()=>{setQrConfig(null);setProofUrl('');setPaymentRef('');},[activeOrderId]);
 
   if (!user) {
     return (
@@ -89,8 +83,8 @@ export function OrdersPage() {
 
   const handleUploadProof = async (file: File | null) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      notify('File must be 2 MB or smaller.', 'error');
+    if (file.size > 256 * 1024) {
+      notify('File must be 256 KB or smaller.', 'error');
       return;
     }
     setBusy(true);
@@ -101,7 +95,7 @@ export function OrdersPage() {
         reader.onerror = () => reject(new Error('Failed to read file'));
         reader.readAsDataURL(file);
       });
-      const res = await fetch('/api/uploads/payment-proof', {
+      const res = await fetch('/api/v2/player/proofs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ dataUrl }),
@@ -127,7 +121,7 @@ export function OrdersPage() {
       setProofUrl('');
       notify('Payment reference submitted for verification.', 'success');
       await loadOrders();
-    } finally {
+    } catch(e){notify((e as Error).message,'error');} finally {
       setBusy(false);
     }
   };
@@ -193,7 +187,7 @@ export function OrdersPage() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[#ecc472]">{order.orderCode}</span>
+                  <span className="font-mono text-xs font-semibold text-[#ecc472]">{order.testMode?'TEST · ':''}{order.orderCode}</span>
                   <span className="text-xs text-[#9e9a92]">{formatDate(order.createdAt)}</span>
                 </div>
                 <p className="mt-1 text-sm font-medium text-[#f5f3ee]">
@@ -269,7 +263,7 @@ export function OrdersPage() {
                   {activeOrder.items.map((item, idx) => (
                     <li key={idx} className="flex justify-between py-2.5">
                       <span className="text-[#d8d4cb]">{item.name} ×{item.quantity}</span>
-                      <span className="font-mono tabular-nums text-[#f5f3ee]">₹{item.finalUnitInr * item.quantity}</span>
+                      <span className="font-mono tabular-nums text-[#f5f3ee]">{formatMoney(item.finalUnitInr*item.quantity*(activeOrder.region==='PK'?(activeOrder.finalInr?activeOrder.finalRegional/activeOrder.finalInr:1):1),activeOrder.region)}</span>
                     </li>
                   ))}
                 </ul>
@@ -281,16 +275,12 @@ export function OrdersPage() {
                   </div>
                 )}
 
-                {activeOrder.status === 'Pending Payment' && (
+                {(activeOrder.status === 'Pending Payment'||activeOrder.status === 'Payment Rejected') && (
                   <form onSubmit={handleSubmitRef} className="space-y-4 border-t border-white/10 pt-4">
                     <p className="text-xs text-[#ecc472]">
-                      Complete your {activeOrder.region === 'PK' ? 'Pakistan (PKR)' : 'India (INR)'} payment and submit your reference below:
+                      {activeOrder.testMode?'TEST ONLY – use a dummy reference and dummy screenshot. Do not send money.':'Complete your payment using the saved order details and submit your reference below.'}
                     </p>
-                    {qrConfig && (
-                      <p className="text-xs text-[#9e9a92]">
-                        {qrConfig.accountTitle} · {qrConfig.paymentHandle}
-                      </p>
-                    )}
+                    {activeOrder.paymentMethod && !activeOrder.testMode && <div className="border border-white/10 p-3 text-sm space-y-1 break-all">{activeOrder.paymentMethod.qrImage&&<img src={activeOrder.paymentMethod.qrImage} className="w-48 h-48 object-contain bg-white" alt="Saved payment QR"/>}{Object.entries({Method:activeOrder.paymentMethod.label,'Account holder':activeOrder.paymentMethod.accountTitle,'UPI / Wallet':activeOrder.paymentMethod.handle,Bank:activeOrder.paymentMethod.bankName,'Account number':activeOrder.paymentMethod.accountNumber,IFSC:activeOrder.paymentMethod.ifsc,IBAN:activeOrder.paymentMethod.iban,Branch:activeOrder.paymentMethod.branch,Instructions:activeOrder.paymentMethod.instructions}).map(([label,value])=>value?<p key={label}>{label}: {value}</p>:null)}</div>}
                     <input
                       type="text"
                       required

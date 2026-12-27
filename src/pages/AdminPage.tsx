@@ -1,3 +1,5 @@
+import { AdminCustomers, AdminStoreSettings } from '../components/AdminStoreSettings.tsx';
+import { setAdminBearer, api } from '../lib/phase2Api.ts';
 import { RegionalPaymentManager } from '../components/RegionalPaymentManager.tsx';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Database, Eye, EyeOff, Lock, LogOut, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
@@ -43,7 +45,7 @@ type AdminTab =
   | 'support'
   | 'policies'
   | 'staff'
-  | 'audit';
+  | 'audit' | 'customers' | 'settings';
 
 export function AdminPage() {
   const { user, adminRole, products, coupons, policies, refreshCatalog, notify, openAuthModal } = useStore();
@@ -110,25 +112,14 @@ export function AdminPage() {
   }, [checkAdminStatus]);
 
   const effectiveRole = staffUser?.role || null;
-  const hasFirestoreAdmin = Boolean(user && adminRole);
+  const hasFirestoreAdmin = Boolean(adminToken && staffUser);
 
-  const actor = useMemo(
-    () =>
-      user && adminRole
-        ? { uid: user.uid, email: user.email || staffUser?.username || '', role: adminRole }
-        : staffUser
-          ? { uid: staffUser.id, email: staffUser.username, role: staffUser.role }
-          : null,
-    [user, adminRole, staffUser]
-  );
-
+  const actor = useMemo(()=>staffUser?{uid:staffUser.id,email:staffUser.username,role:staffUser.role}:null,[staffUser]);
   const loadOrdersAndTickets = useCallback(async () => {
-    if (!staffUser || !hasFirestoreAdmin || !adminRole) return;
-    const [o, t] = await Promise.all([fetchAdminOrders(adminRole), fetchAdminTickets(adminRole)]);
-    setOrders(o);
-    setTickets(t);
-  }, [staffUser, hasFirestoreAdmin, adminRole]);
-
+    if(!staffUser||!adminToken)return;
+    try {const [o,t]=await Promise.all([fetchAdminOrders(staffUser.role),fetchAdminTickets(staffUser.role)]);setOrders(o);setTickets(t);}
+    catch(e){notify((e as Error).message,'error');}
+  },[staffUser,adminToken,notify]);
   useEffect(() => {
     void loadOrdersAndTickets();
   }, [loadOrdersAndTickets]);
@@ -140,6 +131,7 @@ export function AdminPage() {
         headers: { Authorization: `Bearer ${adminToken}` },
       }).catch(() => {});
     }
+    setAdminBearer(null);
     setAdminToken(null);
     setStaffUser(null);
     setLoginPassword('');
@@ -189,12 +181,13 @@ export function AdminPage() {
         setAuthError(data.error || 'Authentication failed.');
         return;
       }
+      setAdminBearer(data.token);
       setAdminToken(data.token);
       setStaffUser(data.staff as StaffAccount);
       setSetupRequired(false);
       setLoginPassword('');
       setLoginConfirm('');
-      setTab('payments');
+      setTab('overview');
       notify(`Welcome, ${data.staff.displayName}.`, 'success');
     } catch {
       setAuthError('Network error while signing in. Please try again.');
@@ -331,8 +324,8 @@ export function AdminPage() {
   const verifiedCount = orders.filter((o) => o.status === 'Payment Approved' || o.status === 'Queued for Delivery' || o.status === 'Processing' || o.status === 'Delivered').length;
   const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
   const failedCount = orders.filter((o) => o.status === 'Failed').length;
-  const indiaSalesInr = orders.filter((o) => o.region === 'IN' && ['Payment Approved', 'Queued for Delivery', 'Processing', 'Delivered'].includes(o.status)).reduce((s, o) => s + o.finalInr, 0);
-  const pkSalesPkr = orders.filter((o) => o.region === 'PK' && ['Payment Approved', 'Queued for Delivery', 'Processing', 'Delivered'].includes(o.status)).reduce((s, o) => s + o.finalRegional, 0);
+  const indiaSalesInr = orders.filter((o) => !o.testMode && o.region === 'IN' && ['Payment Approved', 'Queued for Delivery', 'Processing', 'Delivered'].includes(o.status)).reduce((s, o) => s + o.finalInr, 0);
+  const pkSalesPkr = orders.filter((o) => !o.testMode && o.region === 'PK' && ['Payment Approved', 'Queued for Delivery', 'Processing', 'Delivered'].includes(o.status)).reduce((s, o) => s + o.finalRegional, 0);
 
   const filteredOrders = orders.filter((o) => {
     const matchStatus = orderStatusFilter === 'ALL' || o.status === orderStatusFilter;
@@ -358,11 +351,12 @@ export function AdminPage() {
     { id: 'delivery', label: 'Delivery' },
     { id: 'support', label: 'Support' },
     { id: 'policies', label: 'Policies', superOnly: true },
-    { id: 'staff', label: 'Staff RBAC', superOnly: true },
     { id: 'audit', label: 'Audit Logs', superOnly: true },
+    { id: 'customers', label: 'Customers', superOnly: true },
+    { id: 'settings', label: 'Settings', superOnly: true },
   ];
 
-  const visibleTabs = tabs.filter((t) => (t.id === 'payments' || t.id === 'access') && (!t.superOnly || effectiveRole === 'super_admin'));
+  const visibleTabs = tabs.filter((t) => (!t.superOnly || effectiveRole === 'super_admin'));
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -385,9 +379,9 @@ export function AdminPage() {
       reader.onerror = () => reject(new Error('Read error'));
       reader.readAsDataURL(file);
     });
-    const res = await fetch('/api/uploads/payment-proof', {
+    const res = await fetch('/api/v2/admin/assets', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer '+adminToken },
       body: JSON.stringify({ dataUrl }),
     });
     const data = await res.json();
@@ -411,7 +405,7 @@ export function AdminPage() {
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {effectiveRole === 'super_admin' && hasFirestoreAdmin && (
+          {false && (
             <button
               type="button"
               disabled={seeding}
@@ -433,7 +427,7 @@ export function AdminPage() {
         </div>
       </div>
 
-      <p className="mt-5 text-xs text-amber-200">Isolated Phase 1 preview: only regional payment configuration and staff access are enabled. Orders, player accounts and other live data are not connected to the original store.</p>
+      <p className="mt-5 text-xs text-amber-200">NK Store V2 · Manual payment review and fulfillment. Test orders are marked separately. Live payment collection requires explicit activation.</p>
 
       {/* Horizontal scrollable tab strip (mobile-friendly) */}
       <div className="mt-5 flex gap-1.5 overflow-x-auto pb-2">
@@ -458,7 +452,7 @@ export function AdminPage() {
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
               <div className="border border-white/10 bg-[#121319] p-4">
-                <p className="text-xs text-[#9e9a92]">Total Orders</p>
+                <p className="text-xs text-[#9e9a92]">Recent Orders (up to 250)</p>
                 <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#f5f3ee]">{orders.length}</p>
               </div>
               <div className="border border-white/10 bg-[#121319] p-4">
@@ -482,13 +476,13 @@ export function AdminPage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {effectiveRole !== 'pakistan_owner' && (
                 <div className="border border-white/10 bg-[#121319] p-5">
-                  <p className="text-xs text-[#9e9a92]">Verified India Sales</p>
+                  <p className="text-xs text-[#9e9a92]">Recent verified India sales</p>
                   <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#ecc472]">{formatMoney(indiaSalesInr, 'IN')}</p>
                 </div>
               )}
               {effectiveRole !== 'india_owner' && (
                 <div className="border border-white/10 bg-[#121319] p-5">
-                  <p className="text-xs text-[#9e9a92]">Verified Pakistan Sales</p>
+                  <p className="text-xs text-[#9e9a92]">Recent verified Pakistan sales</p>
                   <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#ecc472]">{formatMoney(pkSalesPkr, 'PK')}</p>
                 </div>
               )}
@@ -570,7 +564,7 @@ export function AdminPage() {
                     }`}
                   >
                     <div className="flex justify-between font-mono">
-                      <span className="text-[#ecc472]">{o.orderCode}</span>
+                      <span className="text-[#ecc472]">{o.testMode?'TEST · ':''}{o.orderCode}</span>
                       <span className="text-[#9e9a92]">{o.region}</span>
                     </div>
                     <p className="mt-1 text-sm font-semibold text-[#f5f3ee]">{o.minecraftUsername} ({o.platform})</p>
@@ -599,16 +593,8 @@ export function AdminPage() {
                       </p>
                     </div>
 
-                    {selectedOrder.paymentProofUrl && (
-                      <div>
-                        <p className="text-[#9e9a92] mb-1">Attached Payment Proof:</p>
-                        <img
-                          src={selectedOrder.paymentProofUrl}
-                          alt="Payment proof"
-                          className="max-h-64 border border-white/15 object-contain bg-black"
-                        />
-                      </div>
-                    )}
+                    {selectedOrder.paymentProofUrl && <button type="button" className="border border-[#d9a94e]/40 px-3 py-2 text-[#ecc472]" onClick={async()=>{try{const r=await fetch(selectedOrder.paymentProofUrl!.replace('/api/v2/proofs/','/api/v2/admin/proofs/'),{headers:{Authorization:'Bearer '+adminToken}});if(!r.ok)throw new Error('Proof unavailable.');const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='payment-proof';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){notify((e as Error).message,'error');}}}>Download private payment proof</button>}
+                    {selectedOrder.testMode&&<p className="text-amber-300 font-semibold">TEST ORDER · No real payment or delivery</p>}
 
                     <ul className="divide-y divide-white/5 border-y border-white/10">
                       {selectedOrder.items.map((item, idx) => (
@@ -633,9 +619,12 @@ export function AdminPage() {
                       <button
                         type="button"
                         onClick={async () => {
+                          try {
+if(!window.confirm(selectedOrder.testMode?'Approve this test payment?':'Confirm you independently verified the exact amount and transaction reference in the receiving account.'))return;
                           await adminUpdateOrder(selectedOrder, { status: 'Payment Approved', adminNotes: adminNoteInput, markVerified: true }, actor);
                           await loadOrdersAndTickets();
                           notify('Payment approved.', 'success');
+                          } catch(e){notify((e as Error).message,'error');}
                         }}
                         className="h-9 bg-emerald-600 px-3.5 font-semibold text-white"
                       >
@@ -644,9 +633,11 @@ export function AdminPage() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await adminUpdateOrder(selectedOrder, { status: 'Payment Rejected', adminNotes: adminNoteInput, markVerified: true }, actor);
+                          try {
+await adminUpdateOrder(selectedOrder, { status: 'Payment Rejected', adminNotes: adminNoteInput, markVerified: true }, actor);
                           await loadOrdersAndTickets();
                           notify('Payment rejected.', 'info');
+                          } catch(e){notify((e as Error).message,'error');}
                         }}
                         className="h-9 bg-rose-600 px-3.5 font-semibold text-white"
                       >
@@ -655,11 +646,11 @@ export function AdminPage() {
                       <button
                         type="button"
                         onClick={async () => {
-                          const cfgs = await fetchDeliveryConfigs();
-                          await createDeliveryJobsForOrder(selectedOrder, cfgs, actor);
-                          await adminUpdateOrder(selectedOrder, { status: 'Queued for Delivery', deliveryStatus: 'queued', adminNotes: adminNoteInput }, actor);
+                          try {
+await adminUpdateOrder(selectedOrder, { status: 'Queued for Delivery', deliveryStatus: 'queued', adminNotes: adminNoteInput }, actor);
                           await loadOrdersAndTickets();
-                          notify('Order queued for idempotent delivery.', 'success');
+                          notify('Order queued for manual delivery.', 'success');
+                          } catch(e){notify((e as Error).message,'error');}
                         }}
                         className="h-9 bg-[#d9a94e] px-3.5 font-semibold text-[#08080a]"
                       >
@@ -668,9 +659,12 @@ export function AdminPage() {
                       <button
                         type="button"
                         onClick={async () => {
+                          try {
+if(!window.confirm(selectedOrder.testMode?'Mark test order as delivered? No Minecraft rewards will be granted.':'Confirm that this order has already been manually fulfilled in Minecraft.'))return;
                           await adminUpdateOrder(selectedOrder, { status: 'Delivered', adminNotes: adminNoteInput, markDelivered: true }, actor);
                           await loadOrdersAndTickets();
                           notify('Order marked Delivered (celebration unlocked for player).', 'success');
+                          } catch(e){notify((e as Error).message,'error');}
                         }}
                         className="h-9 border border-emerald-400/50 px-3.5 text-emerald-400"
                       >
@@ -679,9 +673,12 @@ export function AdminPage() {
                       <button
                         type="button"
                         onClick={async () => {
+                          try {
+if(!window.confirm('Confirm that the refund was already completed externally.'))return;
                           await adminUpdateOrder(selectedOrder, { status: 'Refunded', adminNotes: adminNoteInput }, actor);
                           await loadOrdersAndTickets();
                           notify('Order marked Refunded.', 'info');
+                          } catch(e){notify((e as Error).message,'error');}
                         }}
                         className="h-9 border border-white/20 px-3.5 text-[#d8d4cb]"
                       >
@@ -701,7 +698,8 @@ export function AdminPage() {
             currentStaff={staffUser}
             notify={notify}
             onSessionExpired={() => {
-              setAdminToken(null);
+              setAdminBearer(null);
+    setAdminToken(null);
               setStaffUser(null);
               notify('Admin session expired. Please sign in again.', 'info');
             }}
@@ -812,11 +810,13 @@ export function AdminPage() {
 
         {tab === 'payments' && adminToken && effectiveRole && <RegionalPaymentManager token={adminToken} role={effectiveRole} notify={notify} />}
         {tab === 'coupons' && hasFirestoreAdmin && <AdminCouponsTab actor={actor} notify={notify} coupons={coupons} refreshCatalog={refreshCatalog} />}
-        {tab === 'delivery' && hasFirestoreAdmin && <AdminDeliveryTab actor={actor} notify={notify} orders={orders} refreshOrders={loadOrdersAndTickets} />}
+        {tab === 'delivery' && <section className="space-y-3 border border-white/10 bg-[#121319] p-5"><h2 className="font-bold text-lg">Manual fulfillment queue</h2><p className="text-sm text-[#9e9a92]">Verify the real payment externally first. Deliver only approved non-test orders on the Minecraft server, then record delivery in Orders. Automatic dispatch is not connected.</p>{orders.filter(o=>['Payment Approved','Queued for Delivery','Failed'].includes(o.status)).map(o=><button key={o.id} className="block w-full border border-white/15 p-3 text-left" onClick={()=>{setSelectedOrderId(o.id||null);setTab('orders');}}>{o.testMode?'TEST · ':''}{o.orderCode} · {o.minecraftUsername} · {o.items.map(i=>i.name+' ×'+i.quantity).join(', ')}</button>)}</section>}
         {tab === 'support' && hasFirestoreAdmin && <AdminSupportTab actor={actor} notify={notify} tickets={tickets} refreshTickets={loadOrdersAndTickets} />}
         {tab === 'policies' && hasFirestoreAdmin && <AdminPoliciesTab actor={actor} notify={notify} policies={policies} refreshCatalog={refreshCatalog} />}
-        {tab === 'staff' && hasFirestoreAdmin && <AdminStaffTab actor={actor} notify={notify} />}
+        
         {tab === 'audit' && hasFirestoreAdmin && <AdminAuditTab actor={actor} />}
+        {tab === 'customers' && effectiveRole==='super_admin'&&<AdminCustomers notify={notify}/>}
+        {tab === 'settings' && effectiveRole==='super_admin'&&<AdminStoreSettings notify={notify} refreshCatalog={refreshCatalog}/>} 
       </div>
     </div>
   );

@@ -71,7 +71,7 @@ function RegionEditor({ region, token, notify }: Props & { region: RegionCode })
   return <div className="grid gap-6 lg:grid-cols-2">
     <section className="border border-white/10 bg-[#121319] p-5 space-y-4">
       <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Configured methods</h2><button type="button" onClick={reset} className="border border-[#d9a94e] px-3 py-2 text-xs text-[#ecc472]">+ Add method</button></div>
-      <p className="text-xs text-[#9e9a92]">Development preview. Use test payment details only; live payments are disabled.</p>
+      <p className="text-xs text-[#9e9a92]">Methods are shown to eligible players. Test mode hides account details until live payments are enabled in Render.</p>
       {loading ? <p>Loading…</p> : error ? <p role="alert" className="text-sm text-rose-400">{error}</p> :
         methods.length === 0 ? <p className="text-sm text-[#9e9a92]">No payment methods yet.</p> :
         methods.map(m => <div key={m.id} className="flex flex-wrap justify-between gap-3 border border-white/10 p-3">
@@ -90,7 +90,7 @@ function RegionEditor({ region, token, notify }: Props & { region: RegionCode })
       <label className="block text-xs text-[#b4b0a7]">QR image (PNG, JPEG, WebP; maximum 256 KB)<input type="file" accept="image/png,image/jpeg,image/webp" className={fieldClass} onChange={e=>void upload(e.target.files?.[0])}/></label>
       {draft.qrImage && <div className="flex gap-3 items-center"><img src={draft.qrImage} alt="QR preview" className="h-24 w-24 object-contain bg-white p-1"/><button type="button" onClick={()=>setDraft(old=>({...old,qrImage:''}))} className="text-sm text-rose-400">Remove QR</button></div>}
       <label className="block text-xs text-[#b4b0a7]">Payment instructions<textarea className={fieldClass} maxLength={1000} rows={3} value={draft.instructions} onChange={e=>setDraft(old=>({...old,instructions:e.target.value}))}/></label>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(old=>({...old,enabled:e.target.checked}))}/>Enable in checkout preview</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft(old=>({...old,enabled:e.target.checked}))}/>Enable payment method</label>
       <button disabled={saving || loading || Boolean(error)} type="submit" className="w-full bg-[#d9a94e] py-3 text-sm font-bold text-[#08080a] disabled:opacity-50">{saving?'Saving…':'Save payment method'}</button>
     </form>
   </div>;

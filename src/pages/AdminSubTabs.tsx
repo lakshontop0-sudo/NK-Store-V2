@@ -1,3 +1,4 @@
+import { getAdminBearer } from '../lib/phase2Api.ts';
 import { useCallback, useEffect, useState } from 'react';
 import { Play, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
 import {
@@ -566,7 +567,7 @@ export function AdminSupportTab({
 
   useEffect(() => {
     if (!selectedId) return;
-    void Promise.all([fetchTicketMessages(selectedId), fetchTicketPrivateNotes(selectedId)]).then(([m, n]) => {
+    void Promise.all([fetchTicketMessages(selectedId,true), fetchTicketPrivateNotes(selectedId)]).then(([m, n]) => {
       setMessages(m);
       setNotes(n);
     });
@@ -608,6 +609,7 @@ export function AdminSupportTab({
                 <h3 className="text-base font-semibold text-[#f5f3ee]">{selected.subject}</h3>
                 <p className="text-xs text-[#9e9a92]">{selected.userEmail} · Order: {selected.orderCode || 'N/A'}</p>
                 <p className="mt-2 text-xs text-[#d4d0c7] whitespace-pre-wrap">{selected.description}</p>
+              {selected.attachmentUrl&&<button type="button" className="text-[#ecc472] underline text-xs" onClick={async()=>{try{const r=await fetch(selected.attachmentUrl!.replace('/api/v2/proofs/','/api/v2/admin/proofs/'),{headers:{Authorization:'Bearer '+getAdminBearer()}});if(!r.ok)throw new Error('Attachment unavailable.');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='ticket-evidence';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){notify((e as Error).message,'error');}}}>Download private attachment</button>}
               </div>
               <select
                 value={selected.status}
@@ -647,7 +649,7 @@ export function AdminSupportTab({
                     body: reply.trim(),
                   });
                   setReply('');
-                  setMessages(await fetchTicketMessages(selected.id));
+                  setMessages(await fetchTicketMessages(selected.id,true));
                 }}
                 className="flex gap-2"
               >

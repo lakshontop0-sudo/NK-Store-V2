@@ -1,3 +1,4 @@
+import type { RegionalPaymentMethod } from './payment.ts';
 export type RegionCode = 'IN' | 'PK';
 export type CurrencyCode = 'INR' | 'PKR';
 export type PlatformType = 'java' | 'bedrock';
@@ -122,6 +123,8 @@ export interface Order {
   finalRegional: number;
   couponCode?: string;
   status: OrderStatus;
+  paymentMethod?: RegionalPaymentMethod;
+  testMode?: boolean;
   paymentRef?: string;
   paymentProofUrl?: string;
   deliveryStatus?: string;

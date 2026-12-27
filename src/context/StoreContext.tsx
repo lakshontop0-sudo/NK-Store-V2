@@ -1,27 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-  type User,
-} from 'firebase/auth';
 import { INITIAL_COUPONS, INITIAL_POLICIES, INITIAL_PRODUCTS } from '../data/catalog.ts';
-import { auth, googleProvider, testFirestoreConnection } from '../lib/firebase.ts';
-import {
-  fetchAdminRole,
-  fetchCoupons,
-  fetchOrCreateUserProfile,
-  fetchPolicies,
-  fetchProducts,
-  fetchPublicPaymentInfo,
-  loadCloudCart,
-  saveCloudCart,
-  updateUserProfile,
-} from '../lib/storeService.ts';
+import { api, type PlayerIdentity } from '../lib/phase2Api.ts';
+import { fetchPublicPaymentInfo } from '../lib/storeService.ts';
 import {
   DEFAULT_PKR_RATE,
   convertInrToRegional,
@@ -65,7 +45,7 @@ interface StoreContextValue {
 
   // Auth & Profile
   authReady: boolean;
-  user: User | null;
+  user: PlayerIdentity | null;
   profile: UserProfile | null;
   adminRole: AdminRole | null;
   authModalOpen: boolean;
@@ -172,7 +152,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<PlayerIdentity | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -228,69 +208,30 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const refreshCatalog = useCallback(async () => {
     setCatalogLoading(true);
     try {
-      const pkInfo = await fetchPublicPaymentInfo('PK');
-      setProducts(INITIAL_PRODUCTS);
-      setCoupons(INITIAL_COUPONS);
-      setPolicies(INITIAL_POLICIES);
-      if (pkInfo?.exchangeRate && pkInfo.exchangeRate > 0) {
-        setPkrRate(pkInfo.exchangeRate);
-      }
-    } finally {
+      const [pkInfo,data] = await Promise.all([fetchPublicPaymentInfo('PK'),api<{products: Product[];coupons: Coupon[];policies: PolicyPage[];pkrRate:number}>('/catalog')]);
+      setProducts(data.products);
+      setCoupons(data.coupons);
+      setPolicies(data.policies);
+      setCart(prev=>prev.filter(i=>data.products.some(p=>p.id===i.productId&&p.active)).map(i=>{const p=data.products.find(p=>p.id===i.productId)!;return {...i,name:p.name,priceInr:p.priceInr,discountPercent:p.discountPercent,category:p.category,quantity:p.allowQuantity?i.quantity:1};}));
+      if(data.pkrRate>0)setPkrRate(data.pkrRate);
+    } catch { notify('Catalog service unavailable; refresh before ordering.','error'); } finally {
       setCatalogLoading(false);
     }
-  }, []);
+  }, [notify]);
 
-  // Keep this deployment isolated from the prototype. Only the local guest cart
-  // and the PostgreSQL payment API are active in Phase 1.
+  const acceptProfile = useCallback((p: UserProfile | null) => { setProfile(p);setUser(p?{uid:p.uid,email:p.email,displayName:p.displayName}:null); }, []);
   useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
-  useEffect(() => { setUser(null); setProfile(null); setAdminRole(null); setAuthReady(true); }, []);
-
-  // Persist cart changes
-  useEffect(() => {
-    if (!authReady) return;
-    if (user) {
-      const timer = setTimeout(() => {
-        void saveCloudCart(user.uid, cart, couponCode);
-      }, 450);
-      return () => clearTimeout(timer);
-    }
-    try {
-      localStorage.setItem(GUEST_CART_KEY, JSON.stringify(cart));
-    } catch {
-      // ignore
-    }
-  }, [cart, couponCode, user, authReady]);
-
-  const refreshProfile = useCallback(async () => {
-    if (!user) return;
-    const prof = await fetchOrCreateUserProfile(user.uid, user.email || '', user.displayName || 'Player', region);
-    setProfile(prof);
-  }, [user, region]);
-
-  const saveProfilePreferences = useCallback(
-    async (patch: Partial<Pick<UserProfile, 'displayName' | 'minecraftUsername' | 'platform' | 'region'>>) => {
-      if (!user) return;
-      await updateUserProfile(user.uid, patch);
-      setProfile((prev) => (prev ? { ...prev, ...patch } : prev));
-      if (patch.region) setRegion(patch.region);
-      notify('Account preferences saved.', 'success');
-    },
-    [user, setRegion, notify]
-  );
-
-  const unavailable = useCallback(async () => {
-    throw new Error('Player accounts are disabled in the isolated Phase 1 preview.');
-  }, []);
-  const loginWithGoogle = unavailable;
-  const loginWithEmail = unavailable;
-  const registerWithEmail = unavailable;
-  const requestPasswordReset = unavailable;
-  const logout = useCallback(async () => {
-    setUser(null);
-    setProfile(null);
-    setAdminRole(null);
-    setView('home');
-  }, []);
+  useEffect(() => { api<{profile:UserProfile|null}>('/player/me').then(d=>acceptProfile(d.profile)).catch(()=>notify('Account service unavailable.','error')).finally(()=>setAuthReady(true)); }, [acceptProfile,notify]);
+  useEffect(() => { try { localStorage.setItem(GUEST_CART_KEY,JSON.stringify(cart)); } catch {} }, [cart]);
+  const refreshProfile = useCallback(async()=>{const d=await api<{profile:UserProfile|null}>('/player/me');acceptProfile(d.profile);},[acceptProfile]);
+  const saveProfilePreferences = useCallback(async(patch:Partial<Pick<UserProfile,'displayName'|'minecraftUsername'|'platform'|'region'>>)=>{
+    try { const d=await api<{profile:UserProfile}>('/player/profile','PATCH',patch);acceptProfile(d.profile);if(patch.region)setRegion(patch.region);notify('Account preferences saved.','success'); } catch(e){notify((e as Error).message,'error');}
+  },[acceptProfile,setRegion,notify]);
+  const loginWithGoogle=useCallback(async()=>{throw new Error('Google login is not configured. Use email and password.');},[]);
+  const requestPasswordReset=useCallback(async()=>{throw new Error('Email recovery is not configured. Contact support.');},[]);
+  const loginWithEmail=useCallback(async(email:string,password:string)=>{const d=await api<{profile:UserProfile}>('/player/login','POST',{email,password});acceptProfile(d.profile);setAuthModalOpen(false);notify('Signed in.','success');},[acceptProfile,notify]);
+  const registerWithEmail=useCallback(async(name:string,email:string,password:string)=>{const d=await api<{profile:UserProfile}>('/player/register','POST',{displayName:name,email,password,region});acceptProfile(d.profile);setAuthModalOpen(false);notify('Account created.','success');},[acceptProfile,notify,region]);
+  const logout=useCallback(async()=>{try{await api('/player/logout','POST');acceptProfile(null);setAdminRole(null);navigate('home');}catch(e){notify((e as Error).message,'error');}},[acceptProfile,navigate,notify]);
 
   // Cart math
   const subtotalInr = useMemo(
@@ -305,18 +246,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const found = coupons.find((c) => c.code.toUpperCase() === code && c.active);
     if (!found) return null;
     if (found.regionRestriction !== 'ALL' && found.regionRestriction !== region) return null;
-    if (subtotalInr < (found.minOrderInr || 0)) return null;
+    if (subtotalInr < (found.minOrderInr || 0) || (found.startAt && Date.parse(found.startAt)>Date.now()) || (found.expiresAt && Date.parse(found.expiresAt)<=Date.now()) || (found.maxUses && found.usedCount>=found.maxUses)) return null;
     return found;
   }, [couponCode, coupons, region, subtotalInr]);
 
   const discountInr = useMemo(() => {
     if (!appliedCoupon) return 0;
+    const eligible = cart.filter(i=>!appliedCoupon.eligibleCategories?.length||appliedCoupon.eligibleCategories.includes(i.category)).reduce((sum,i)=>sum+getEffectiveInr(i.priceInr,i.discountPercent)*i.quantity,0);
     const raw =
       appliedCoupon.discountType === 'percent'
-        ? Math.round((subtotalInr * appliedCoupon.discountValue) / 100)
+        ? Math.round((eligible * appliedCoupon.discountValue) / 100)
         : Math.round(appliedCoupon.discountValue);
-    return Math.min(subtotalInr, Math.max(0, raw));
-  }, [appliedCoupon, subtotalInr]);
+    return Math.min(eligible, Math.max(0, raw));
+  }, [appliedCoupon, cart]);
 
   const finalInr = Math.max(0, subtotalInr - discountInr);
   const finalRegional = convertInrToRegional(finalInr, region, pkrRate);
@@ -423,7 +365,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     profile,
     adminRole,
     authModalOpen,
-    openAuthModal: () => notify('Player sign-in will be available in a later phase. This is an isolated preview.', 'info'),
+    openAuthModal: () => setAuthModalOpen(true),
     closeAuthModal: () => setAuthModalOpen(false),
     loginWithGoogle,
     loginWithEmail,

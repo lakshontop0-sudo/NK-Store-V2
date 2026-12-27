@@ -1,4 +1,5 @@
 import express from 'express';
+import { registerPhase2, storeDb, storedRate } from './server/phase2.ts';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -20,9 +21,10 @@ app.use(express.json({ limit: '4mb' }));
 
 // Simple in-memory rate limiter per IP for write endpoints
 const rateBucket = new Map<string, { count: number; resetAt: number }>();
+const rateSweep=setInterval(()=>{const t=Date.now();for(const [k,v] of rateBucket)if(v.resetAt<=t)rateBucket.delete(k);},60_000);rateSweep.unref();
 function rateLimit(maxPerMin: number): express.RequestHandler {
   return (req, res, next) => {
-    const key = `${req.ip || 'unknown'}:${req.path}`;
+    const key = `${req.ip || 'unknown'}:${req.route?.path || req.path}`;
     const now = Date.now();
     const entry = rateBucket.get(key);
     if (!entry || now > entry.resetAt) {
@@ -40,6 +42,8 @@ function rateLimit(maxPerMin: number): express.RequestHandler {
 // Security headers (avoid X-Frame-Options because preview runs inside AI Studio iframe)
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; object-src 'none'; base-uri 'self'");
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
@@ -97,49 +101,24 @@ interface AdminTokenPayload {
   exp: number;
 }
 
-const ADMIN_DATA_DIR = path.resolve(process.cwd(), '.data');
-const ADMIN_STAFF_FILE = path.resolve(ADMIN_DATA_DIR, 'admin-staff.json');
 const ADMIN_SESSION_SECRET =
   (process.env.ADMIN_SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
 const ADMIN_TOKEN_TTL_SEC = 8 * 60 * 60;
 const revokedJtis = new Set<string>();
-let staffWriteBusy = false;
-
-function ensureAdminDataDir(): void {
-  if (!fs.existsSync(ADMIN_DATA_DIR)) {
-    fs.mkdirSync(ADMIN_DATA_DIR, { recursive: true, mode: 0o700 });
-  }
+async function readStaffRecords(): Promise<StaffRecord[]> {
+  return (await (await storeDb()).query('SELECT data FROM nk2_staff ORDER BY username')).rows.map(r=>r.data);
 }
-
-function readStaffRecords(): StaffRecord[] {
-  try {
-    if (!ADMIN_STAFF_FILE.startsWith(ADMIN_DATA_DIR + path.sep)) return [];
-    if (!fs.existsSync(ADMIN_STAFF_FILE)) return [];
-    const raw = fs.readFileSync(ADMIN_STAFF_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (r): r is StaffRecord =>
-        r &&
-        typeof r.id === 'string' &&
-        typeof r.username === 'string' &&
-        typeof r.passwordHash === 'string' &&
-        typeof r.passwordSalt === 'string' &&
-        (r.role === 'super_admin' || r.role === 'india_owner' || r.role === 'pakistan_owner')
-    );
-  } catch {
-    return [];
-  }
+async function insertStaffRecord(record:StaffRecord):Promise<void>{
+  await (await storeDb()).query('INSERT INTO nk2_staff(id,username,data) VALUES($1,$2,$3)',[record.id,record.username,JSON.stringify(record)]);
 }
-
-function writeStaffRecords(records: StaffRecord[]): void {
-  ensureAdminDataDir();
-  if (!ADMIN_STAFF_FILE.startsWith(ADMIN_DATA_DIR + path.sep)) {
-    throw new Error('Invalid staff store path.');
-  }
-  const tmpFile = path.resolve(ADMIN_DATA_DIR, `admin-staff.${crypto.randomUUID()}.tmp`);
-  fs.writeFileSync(tmpFile, JSON.stringify(records, null, 2), { mode: 0o600 });
-  fs.renameSync(tmpFile, ADMIN_STAFF_FILE);
+async function updateStaffRecord(record:StaffRecord,previous:StaffRecord):Promise<boolean>{
+  const r=await (await storeDb()).query('UPDATE nk2_staff SET data=$2 WHERE id=$1 AND data=$3::jsonb',[record.id,JSON.stringify(record),JSON.stringify(previous)]);return !!r.rowCount;
+}
+async function removeStaffRecord(record:StaffRecord):Promise<boolean>{
+  const r=await (await storeDb()).query('DELETE FROM nk2_staff WHERE id=$1 AND data=$2::jsonb',[record.id,JSON.stringify(record)]);return !!r.rowCount;
+}
+function adminAsync(fn:(req:express.Request,res:express.Response)=>Promise<unknown>):express.RequestHandler{
+  return (req,res)=>{void fn(req,res).catch(e=>{if(res.headersSent)return;res.status(e.code==='23505'?409:503).json({error:e.code==='23505'?'Username already in use.':'Admin database temporarily unavailable.'});});};
 }
 
 function toSafeStaff(r: StaffRecord): SafeStaffRecord {
@@ -164,13 +143,10 @@ function getEnvAdminCreds(): { username: string; password: string } | null {
   return null;
 }
 
-// Report configuration state at startup without exposing credentials.
 function logAdminConfigStatus(): void {
-  const username = (process.env.ADMIN_PANEL_USERNAME || '').trim().toLowerCase();
-  const password = process.env.ADMIN_PANEL_PASSWORD || '';
-  const usernameState = !username ? 'missing or empty' : username.length < 3 ? 'too short (min 3)' : 'configured';
-  const passwordState = !password ? 'missing or empty' : password.length < 12 ? 'too short (min 12)' : 'configured';
-  console.info(`[NK STORE admin config] ADMIN_PANEL_USERNAME: ${usernameState}; ADMIN_PANEL_PASSWORD: ${passwordState}`);
+  const username=(process.env.ADMIN_PANEL_USERNAME||'').trim();
+  const password=process.env.ADMIN_PANEL_PASSWORD||'';
+  console.info('[NK STORE admin config] ADMIN_PANEL_USERNAME: '+(username.length>=3?'configured':'missing or too short')+'; ADMIN_PANEL_PASSWORD: '+(password.length>=12?'configured':'missing or too short'));
 }
 logAdminConfigStatus();
 
@@ -222,7 +198,7 @@ function issueSessionForStaff(staff: SafeStaffRecord, ver: number): { token: str
   return { token: signAdminToken(payload), expiresAt: new Date(exp * 1000).toISOString() };
 }
 
-function verifyAdminBearer(req: express.Request): { payload: AdminTokenPayload; staff: SafeStaffRecord } | null {
+async function verifyAdminBearer(req: express.Request): Promise<{ payload: AdminTokenPayload; staff: SafeStaffRecord } | null> {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
@@ -264,17 +240,18 @@ function verifyAdminBearer(req: express.Request): { payload: AdminTokenPayload; 
     };
   }
 
-  const record = readStaffRecords().find((r) => r.id === payload.sub);
+  const record = (await readStaffRecords()).find((r) => r.id === payload.sub);
   if (!record || !record.active || record.tokenVersion !== payload.ver) return null;
   return { payload, staff: toSafeStaff(record) };
 }
 
-function requireAdminAuth(
+async function requireAdminAuth(
   req: express.Request,
   res: express.Response,
   next: express.NextFunction
-): void {
-  const session = verifyAdminBearer(req);
+): Promise<void> {
+  let session;
+  try { session = await verifyAdminBearer(req); } catch { res.status(503).json({error:'Admin database temporarily unavailable.'});return; }
   if (!session) {
     res.status(401).json({ error: 'Admin login required.' });
     return;
@@ -336,7 +313,6 @@ const updateStaffSchema = z.object({
 
 app.get('/api/admin/status', (_req, res) => {
   const envConfigured = Boolean(getEnvAdminCreds());
-  const records = readStaffRecords();
   const setupRequired = false;
   res.json({ setupRequired, envConfigured });
 });
@@ -345,7 +321,7 @@ app.post('/api/admin/setup', rateLimit(5), (_req, res) => {
   return res.status(403).json({ error: 'First owner must be configured securely in server environment variables.' });
 });
 
-app.post('/api/admin/login', rateLimit(10), (req, res) => {
+app.post('/api/admin/login', rateLimit(10), adminAsync(async (req, res) => {
   const parsed = adminLoginSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Enter both username and password.' });
@@ -375,7 +351,7 @@ app.post('/api/admin/login', rateLimit(10), (req, res) => {
     }
   }
 
-  const records = readStaffRecords();
+  const records = await readStaffRecords();
   const idx = records.findIndex((r) => r.username === inputUser);
   if (idx === -1) {
     // Perform dummy scrypt work to keep response timing consistent
@@ -388,12 +364,10 @@ app.post('/api/admin/login', rateLimit(10), (req, res) => {
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
 
-  records[idx] = { ...target, lastLoginAt: new Date().toISOString() };
-  writeStaffRecords(records);
-  const safe = toSafeStaff(records[idx]);
+  const safe = toSafeStaff(target);
   const { token, expiresAt } = issueSessionForStaff(safe, target.tokenVersion);
   return res.json({ token, expiresAt, staff: safe });
-});
+}));
 
 app.get('/api/admin/me', requireAdminAuth, (req, res) => {
   const session = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession;
@@ -406,9 +380,9 @@ app.post('/api/admin/logout', requireAdminAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/admin/staff', requireAdminAuth, requireSuperAdmin, (_req, res) => {
+app.get('/api/admin/staff', requireAdminAuth, requireSuperAdmin, adminAsync(async (_req, res) => {
   const envCreds = getEnvAdminCreds();
-  const list: SafeStaffRecord[] = readStaffRecords().map(toSafeStaff);
+  const list: SafeStaffRecord[] = (await readStaffRecords()).map(toSafeStaff);
   if (envCreds) {
     list.unshift({
       id: 'env-super-admin',
@@ -422,16 +396,16 @@ app.get('/api/admin/staff', requireAdminAuth, requireSuperAdmin, (_req, res) => 
     });
   }
   res.json({ staff: list });
-});
+}));
 
-app.post('/api/admin/staff', rateLimit(20), requireAdminAuth, requireSuperAdmin, (req, res) => {
+app.post('/api/admin/staff', rateLimit(20), requireAdminAuth, requireSuperAdmin, adminAsync(async (req, res) => {
   const session = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession;
   const parsed = createStaffSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid staff details.' });
   }
   const envCreds = getEnvAdminCreds();
-  const records = readStaffRecords();
+  const records = await readStaffRecords();
   if (
     (envCreds && envCreds.username === parsed.data.username) ||
     records.some((r) => r.username === parsed.data.username)
@@ -451,11 +425,11 @@ app.post('/api/admin/staff', rateLimit(20), requireAdminAuth, requireSuperAdmin,
     createdAt: new Date().toISOString(),
     createdBy: session.staff.username,
   };
-  writeStaffRecords([...records, record]);
+  await insertStaffRecord(record);
   return res.status(201).json({ staff: toSafeStaff(record) });
-});
+}));
 
-app.patch('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperAdmin, (req, res) => {
+app.patch('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperAdmin, adminAsync(async (req, res) => {
   const targetId = req.params.id;
   if (targetId === 'env-super-admin') {
     return res.status(400).json({ error: 'Environment-configured admin must be updated in server Secrets.' });
@@ -464,7 +438,7 @@ app.patch('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperA
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid update payload.' });
   }
-  const records = readStaffRecords();
+  const records = await readStaffRecords();
   const idx = records.findIndex((r) => r.id === targetId);
   if (idx === -1) {
     return res.status(404).json({ error: 'Staff access account not found.' });
@@ -506,12 +480,11 @@ app.patch('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperA
     passwordHash: nextHash,
     tokenVersion: nextVer,
   };
-  records[idx] = updated;
-  writeStaffRecords(records);
+  if(!(await updateStaffRecord(updated,current)))return res.status(409).json({error:'Staff account changed. Refresh and retry.'});
   return res.json({ staff: toSafeStaff(updated) });
-});
+}));
 
-app.delete('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperAdmin, (req, res) => {
+app.delete('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuperAdmin, adminAsync(async (req, res) => {
   const session = (req as express.Request & { adminSession: { staff: SafeStaffRecord } }).adminSession;
   const targetId = req.params.id;
   if (targetId === 'env-super-admin') {
@@ -520,7 +493,7 @@ app.delete('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuper
   if (targetId === session.staff.id) {
     return res.status(400).json({ error: 'You cannot delete the account you are currently logged in with.' });
   }
-  const records = readStaffRecords();
+  const records = await readStaffRecords();
   const target = records.find((r) => r.id === targetId);
   if (!target) {
     return res.status(404).json({ error: 'Staff access account not found.' });
@@ -528,9 +501,9 @@ app.delete('/api/admin/staff/:id', rateLimit(20), requireAdminAuth, requireSuper
   if (target.active && target.role === 'super_admin' && countActiveSuperAdmins(records) <= 1) {
     return res.status(400).json({ error: 'Cannot delete the last active Super Admin.' });
   }
-  writeStaffRecords(records.filter((r) => r.id !== targetId));
+  if(!(await removeStaffRecord(target)))return res.status(409).json({error:'Staff account changed. Refresh and retry.'});
   return res.json({ ok: true });
-});
+}));
 
 app.get('/api/server-info', (_req, res) => {
   res.json({
@@ -556,19 +529,19 @@ function regionalAdmin(req: express.Request, res: express.Response, next: expres
   next();
 }
 const paymentIdSchema = z.string().uuid();
-app.get('/api/payment-config/:region', (req, res) => {
+app.get('/api/payment-config/:region', adminAsync(async (req, res) => {
   const region = parseRegion(req.params.region);
   if (!region) return res.status(400).json({ error: 'Invalid region.' });
   return res.json({ region, currency: region === 'IN' ? 'INR' : 'PKR',
     label: region === 'IN' ? 'India (INR)' : 'Pakistan (PKR)',
-    exchangeRate: region === 'IN' ? 1 : getPkrExchangeRate(),
-    instructions: 'Development preview only. Do not send payment.', referenceRequirement: 'Payments disabled.' });
-});
+    exchangeRate: region === 'IN' ? 1 : await storedRate(getPkrExchangeRate()),
+    instructions: 'Use the payment method saved with your order.', referenceRequirement: 'Transaction reference and proof required.' });
+}));
 app.get('/api/payment-methods/:region', rateLimit(60), async (req, res) => {
   const region = parseRegion(req.params.region);
   if (!region) return res.status(400).json({ error: 'Invalid region.' });
   res.setHeader('Cache-Control', 'no-store');
-  try { return res.json({ checkoutEnabled: false, methods: await listPaymentMethods(region, false) }); }
+  try { const testMode=process.env.NK_LIVE_PAYMENTS !== 'true';const methods=await listPaymentMethods(region,false);return res.json({ checkoutEnabled:true,testMode, methods:testMode?methods.map(m=>({...m, qrImage:'',handle:'',accountTitle:'',accountNumber:'',iban:'',ifsc:'',bankName:'',branch:'',instructions:''})):methods }); }
   catch { return res.status(503).json({ error: 'Payment database unavailable; checkout remains disabled.' }); }
 });
 app.get('/api/admin/payment-methods/:region', requireAdminAuth, regionalAdmin, async (req, res) => {
@@ -600,86 +573,6 @@ app.delete('/api/admin/payment-methods/:region/:id', rateLimit(20), requireAdmin
   catch { return res.status(503).json({ error: 'Unable to delete method.' }); }
 });
 
-// Authoritative server-side price & coupon validation helper
-const pricingSchema = z.object({
-  region: z.enum(['IN', 'PK']),
-  items: z
-    .array(
-      z.object({
-        productId: z.string().min(1).max(80),
-        quantity: z.number().int().min(1).max(100),
-      })
-    )
-    .min(1)
-    .max(25),
-  couponCode: z.string().max(32).optional(),
-  catalogOverrides: z
-    .array(
-      z.object({
-        id: z.string().min(1).max(80),
-        priceInr: z.number().min(0).max(1_000_000),
-        discountPercent: z.number().min(0).max(95).optional(),
-        active: z.boolean(),
-        category: z.enum(['ranks', 'kits', 'keys', 'shards', 'coins', 'money']),
-      })
-    )
-    .optional(),
-});
-
-app.post('/api/pricing/quote', rateLimit(60), (req, res) => {
-  const parsed = pricingSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid pricing payload.', details: parsed.error.flatten() });
-  }
-
-  const { region, items, couponCode } = parsed.data;
-  const catalogMap = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
-  let subtotalInr = 0;
-
-  for (const item of items) {
-    const product = catalogMap.get(item.productId);
-    if (!product || !product.active) {
-      return res.status(400).json({ error: `Product unavailable: ${item.productId}` });
-    }
-    subtotalInr += getEffectiveInr(product.priceInr, product.discountPercent) * item.quantity;
-  }
-
-  let discountInr = 0;
-  let appliedCoupon: string | undefined;
-
-  if (couponCode && couponCode.trim()) {
-    const normalized = couponCode.trim().toUpperCase();
-    const match = INITIAL_COUPONS.find((c) => c.code === normalized && c.active);
-    if (match) {
-      const regionOk = match.regionRestriction === 'ALL' || match.regionRestriction === region;
-      const minOk = subtotalInr >= (match.minOrderInr || 0);
-      if (regionOk && minOk) {
-        discountInr =
-          match.discountType === 'percent'
-            ? Math.round((subtotalInr * match.discountValue) / 100)
-            : Math.round(match.discountValue);
-        discountInr = Math.min(subtotalInr, Math.max(0, discountInr));
-        appliedCoupon = match.code;
-      }
-    }
-  }
-
-  const finalInr = Math.max(0, subtotalInr - discountInr);
-  const pkrRate = getPkrExchangeRate();
-  const finalRegional = convertInrToRegional(finalInr, region, pkrRate);
-
-  return res.json({
-    region,
-    currency: region === 'PK' ? 'PKR' : 'INR',
-    pkrRate,
-    subtotalInr,
-    discountInr,
-    finalInr,
-    finalRegional,
-    couponCode: appliedCoupon || '',
-  });
-});
-
 app.post('/api/uploads/payment-proof', (_req, res) => res.status(503).json({ error: 'Legacy uploads are disabled pending private file storage.' }));
 app.get('/api/uploads/payment-proof/:filename', (_req, res) => res.status(404).end());
 
@@ -691,6 +584,8 @@ app.post('/api/delivery/dispatch', requireAdminAuth, (_req, res) => {
   return res.status(503).json({ error: 'Delivery disabled until trusted order validation and persistent job processing are implemented.' });
 });
 
+
+registerPhase2(app, requireAdminAuth, requireSuperAdmin, rateLimit, getPkrExchangeRate);
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

@@ -1,35 +1,29 @@
-# NK Store production development — milestone 1
+# NK Store V2 — Phase 2 release candidate
 
-This branch is a **development-only** update; do not deploy it over the live prototype. Keep the existing design/catalog. Real checkout is intentionally disabled until authoritative order pricing, secure player authentication, and fulfillment are ready.
+This is an independent PostgreSQL-backed development deployment. Never deploy it over the original NK Store. Use the existing V2 Render Web Service and database, no new database or environment variables are required for test mode. Existing Phase 1 payment method rows are retained. Phase 2 initializes new nk2_* tables and seeds products, coupons and policies once, without resetting payment methods. The environment-created Super Admin remains valid. Additional staff now live in PostgreSQL; staff previously created in the ephemeral Phase 1 local file must be recreated if not migrated.
 
-## Run locally (no hosting required)
+## Implemented
+- Email/password player registration/login, hashed passwords, HttpOnly same-site sessions, profile settings and password change. Email addresses are **not verified**; email recovery, Google/Discord sign-in and MFA are not implemented. No original Firebase connection.
+- Authoritative server product prices, INR/PKR store conversion, coupon date/eligibility/usage restrictions, server-generated order code, idempotent create, immutable payment-method snapshot, private image proof, region-specific transaction reference uniqueness, manual payment review, receipts, manual fulfillment queue and celebration.
+- Admin dashboard, products, offers/coupons, regional payment manager (Phase 1), orders, manual delivery, support conversations and private staff notes, policies, staff access, recent customers, exchange-rate settings and audit history. Admin and regional access are enforced on the server.
+- Proofs and public product images are distinct stores; private images require authenticated owner or permitted regional staff. Image uploads are restricted to PNG/JPEG/WebP up to 256 KB.
+- Dashboard totals are for the most recent 250 region-scoped orders; test orders are excluded from verified sales.
 
-Requirements: Node.js 22.12+ or 24, npm, and PostgreSQL (local installation or managed test instance). Create a dedicated database and least-privileged user with schema creation rights for the two initial tables. Do not use a production database. Example local connection in `.env`: `DATABASE_URL=postgresql://YOUR_TEST_USER:YOUR_TEST_PASSWORD@localhost:5432/nk_store_dev`.
+## Deployment
+Use main or the reviewed Phase 2 commit in the **V2** service. Node 24, build `npm ci --include=dev && npm run build`, start `npm start`. Keep the six existing Render variables. Do not upload any secrets to GitHub. Set `NK_LIVE_PAYMENTS=false` (default if omitted). PostgreSQL migrations are lazy; the first catalog load creates and seeds tables. A missing/unavailable DB fails closed; it never reads the old Firebase project. Keep both the web service and DB in the same Render region. Check provider backup and retention before production.
 
-If you already have Docker installed, the optional `compose.dev.yml` runs PostgreSQL locally: set POSTGRES_DEV_PASSWORD in .env and run `docker compose -f compose.dev.yml up -d`. Set DATABASE_URL using the nk_store_dev user and database, with the password URL-encoded if it contains special characters.
+## Test checklist (do not send money)
+1. Visit storefront, verify catalog and INR/PKR rates. Admin: update rate, product and coupon; reload storefront to verify.
+2. Register two fresh test accounts; sign out/in, change password and reload.
+3. Admin: verify at least one enabled payment method per region. Test mode displays method names but hides real payment coordinates and QR from players; actual values remain editable in admin.
+4. Make one test order per region. Use dummy reference and small dummy screenshot. Verify unauthorized users cannot view another customer's orders or proofs.
+5. Admin: inspect amount and private proof; approve, queue, record test delivery; check order receipt and celebration. No Minecraft commands are executed.
+6. Create regional owners; check that India owner cannot view/edit Pakistan orders or methods and vice versa; ensure staff persists after restart.
+7. Verify support threads and private notes, coupons, product changes, policy edits, exchange rate and audit history.
+8. Before allowing live funds, verify the real bank account independently, arrange database backups, review store rules/commerce policies and privacy, arrange email verification/recovery, add stronger admin authentication, verify all end-to-end tests and define fulfillment procedure. **Do not set NK_LIVE_PAYMENTS=true merely because build passes.**
 
-1. `npm install`
-2. Copy `.env.example` to `.env`. Set DATABASE_URL, ADMIN_PANEL_USERNAME, ADMIN_PANEL_PASSWORD (at least 12 characters), and ADMIN_SESSION_SECRET (random secret, never commit).
-3. `npm run dev`; open localhost:3000. The admin login lives at /admin and is absent from public navigation.
-4. Sign in with the configured admin, open Payments, choose India or Pakistan, and create a **test** method. Enable it to make it visible on the checkout preview. Never enter real account details or real QR codes into publicly hosted development preview.
-5. `npm test`, `npm run lint`, `npm run build`.
+## Real Minecraft delivery
+Manual only. The site will not dispatch RCON or arbitrary commands. A separate reviewed Minecraft plugin/bridge, actual server command mappings, verified Java/Bedrock player identity, and idempotent fulfillment acknowledgments are required before automatic delivery can be enabled. Store accounts do not display live game balances. Refund status is only a record; actual refunds must be processed externally.
 
-The payment manager uses PostgreSQL and automatically creates `nk_payment_methods` and `nk_payment_audit` on first use. QR images are restricted to PNG/JPEG/WebP data images, maximum 256 KB. Each change is written in a database transaction with an audit event. Disabled methods are omitted from public checkout; server-side role checks restrict regional admins. A direct URL is not an authentication mechanism.
-
-## Safety gate
-
-- No real-money checkout or client-created orders. Deploying the updated Firestore rules separately is necessary to deny new direct Firestore order writes; no existing Firebase rules have been deployed by this branch.
-- External delivery dispatch and legacy proof upload/download endpoints disabled. The old prototype shared its proof-upload endpoint for product images, so that upload is also disabled pending replacement private/public asset upload routes.
-- First-visit public admin registration disabled; initial owner is provisioned by environment.
-- Phase 1 uses the bundled catalog and guest cart. The browser no longer initializes the prototype's Firebase configuration, and player sign-in and legacy Firestore admin tabs are disabled. The regional payment manager uses the separate PostgreSQL test database. No separate Firebase project is required to demonstrate Phase 1.
-- Staff credentials remain in the existing local staff file; this is not the final production identity architecture. Current payment audit is stored but not yet displayed in the legacy Audit Logs view.
-
-## Remaining milestones
-
-1. Authoritative products and regional prices (explicit PKR prices), coupons, order records and unique payment references in PostgreSQL.
-2. Google/Discord authentication, secure owner bootstrap, MFA, unified RBAC and persistent sessions.
-3. Validated order with immutable payment method snapshot; private proof storage and regional approval; receipt, admin logs/analytics.
-4. Idempotent Minecraft bridge, trusted allowlisted product fulfillment, verified Java/Bedrock account linking, Discord notifications.
-5. Rank upgrades/gifting, support integration, backup/restore, visual and security tests, deployment and commercial usage review.
-
-No hosting or real payment is required for this milestone.
+## Verification
+`npm run lint`, `npm test`, `npm run build`. Unit tests cover payment validation, regional roles, coupon totals and status transitions. Database-backed HTTP/browser tests require a dedicated test PostgreSQL instance and should be performed before accepting live money.
