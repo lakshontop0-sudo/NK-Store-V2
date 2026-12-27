@@ -164,6 +164,16 @@ function getEnvAdminCreds(): { username: string; password: string } | null {
   return null;
 }
 
+// Report configuration state at startup without exposing credentials.
+function logAdminConfigStatus(): void {
+  const username = (process.env.ADMIN_PANEL_USERNAME || '').trim().toLowerCase();
+  const password = process.env.ADMIN_PANEL_PASSWORD || '';
+  const usernameState = !username ? 'missing or empty' : username.length < 3 ? 'too short (min 3)' : 'configured';
+  const passwordState = !password ? 'missing or empty' : password.length < 12 ? 'too short (min 12)' : 'configured';
+  console.info(`[NK STORE admin config] ADMIN_PANEL_USERNAME: ${usernameState}; ADMIN_PANEL_PASSWORD: ${passwordState}`);
+}
+logAdminConfigStatus();
+
 function timingSafeStringEqual(a: string, b: string): boolean {
   const hashA = crypto.createHash('sha256').update(a).digest();
   const hashB = crypto.createHash('sha256').update(b).digest();
