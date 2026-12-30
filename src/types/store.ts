@@ -257,7 +257,7 @@ export interface AuditLog {
 }
 
 export type AppView =
-  | 'home'
+  | 'home' | 'store' | 'powers' | 'weapons' | 'patrons' | 'punishments'
   | 'ranks'
   | 'kits'
   | 'keys'

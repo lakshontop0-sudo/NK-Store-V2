@@ -1,3 +1,4 @@
+import {preview} from '../context/StoreContext'
 import { useState } from 'react';
 import { AlertCircle, Info, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
@@ -295,7 +296,7 @@ export function CartDrawer() {
                   : 'bg-[#7d6535] text-[#f5f3ee]/80 hover:bg-[#96773c]'
               }`}
             >
-              {user ? `Proceed to checkout · ${formatMoney(finalRegional, region)}` : 'Sign In & Proceed to checkout'}
+              {preview ? 'Checkout offline during preview' : user ? `Proceed to checkout · ${formatMoney(finalRegional, region)}` : 'Sign In & Proceed to checkout'}
             </button>
           </div>
         )}

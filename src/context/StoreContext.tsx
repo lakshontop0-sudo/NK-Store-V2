@@ -105,7 +105,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
     const candidate = hash || path;
     const valid: AppView[] = [
-      'home', 'ranks', 'kits', 'keys', 'shards', 'coins', 'money', 'offers',
+      'home','store','powers','weapons','patrons','punishments', 'ranks', 'kits', 'keys', 'shards', 'coins', 'money', 'offers',
       'product', 'checkout', 'orders', 'account', 'support', 'policies', 'admin',
     ];
     return valid.includes(candidate as AppView) ? (candidate as AppView) : 'home';
@@ -189,7 +189,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (opts?.productId) setSelectedProductId(opts.productId);
     if (opts?.policyId) setSelectedPolicyId(opts.policyId);
     try {
-      window.history.replaceState(null, '', nextView === 'home' ? '#' : `#${nextView}`);
+      window.history.replaceState(null, '', nextView === 'home' ? '/' : `/#${nextView}`);
     } catch {
       // ignore history errors inside restricted frames
     }
@@ -220,8 +220,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [notify]);
 
   const acceptProfile = useCallback((p: UserProfile | null) => { setProfile(p);setUser(p?{uid:p.uid,email:p.email,displayName:p.displayName}:null); }, []);
-  useEffect(() => { void refreshCatalog(); }, [refreshCatalog]);
-  useEffect(() => { api<{profile:UserProfile|null}>('/player/me').then(d=>acceptProfile(d.profile)).catch(()=>notify('Account service unavailable.','error')).finally(()=>setAuthReady(true)); }, [acceptProfile,notify]);
+  useEffect(() => { if(preview)setCatalogLoading(false);else void refreshCatalog(); }, [refreshCatalog]);
+  useEffect(() => { if(preview){setAuthReady(true);return} api<{profile:UserProfile|null}>('/player/me').then(d=>acceptProfile(d.profile)).catch(()=>notify('Account service unavailable.','error')).finally(()=>setAuthReady(true)); }, [acceptProfile,notify]);
   useEffect(() => { try { localStorage.setItem(GUEST_CART_KEY,JSON.stringify(cart)); } catch {} }, [cart]);
   const refreshProfile = useCallback(async()=>{const d=await api<{profile:UserProfile|null}>('/player/me');acceptProfile(d.profile);},[acceptProfile]);
   const saveProfilePreferences = useCallback(async(patch:Partial<Pick<UserProfile,'displayName'|'minecraftUsername'|'platform'|'region'>>)=>{
@@ -365,7 +365,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     profile,
     adminRole,
     authModalOpen,
-    openAuthModal: () => setAuthModalOpen(true),
+    openAuthModal: () => preview?notify('Sign-in and checkout are disabled in this preview.'):setAuthModalOpen(true),
     closeAuthModal: () => setAuthModalOpen(false),
     loginWithGoogle,
     loginWithEmail,
@@ -409,3 +409,4 @@ export function useStore(): StoreContextValue {
   if (!ctx) throw new Error('useStore must be used inside StoreProvider');
   return ctx;
 }
+export const preview=(import.meta as any).env.VITE_STATIC_PREVIEW==='true';

@@ -3,7 +3,7 @@ import {ChevronDown,LayoutGrid} from 'lucide-react';
 import {Pixel} from './Pixel.tsx';
 import {useStore} from '../context/StoreContext.tsx';
 export const groups=[
- ['home','Home','home'],['ranks','Ranks','crown'],['kits','Kits','kits'],['keys','Keys','keys'],['shards','Shards','shards'],['coins','Coins','coins'],['money','Money','money'],['offers','Offers','offers']
+ ['store','Featured','home'],['powers','Heart Powers','shards'],['weapons','NKWeapons','kits'],['ranks','Ranks','crown'],['kits','Kits','kits'],['keys','Keys','keys'],['shards','Shards','shards'],['coins','Coins','coins'],['money','Money','money'],['offers','Offers','offers']
 ] as const
 export function CategorySelector(){
  const {view,navigate,setSearchQuery}=useStore();

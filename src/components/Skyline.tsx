@@ -8,18 +8,18 @@ const letters=[
  'M39 0H53V4H42V6H51V8H53V15H51V17H37V13H48V11H39V9H37V2H39Z',
  'M55 0H60V2H62V4H64V2H66V0H71V17H66V8H64V11H62V8H60V17H55Z',
  'M73 0H87V2H89V10H87V12H78V17H73ZM78 4V8H84V4Z'];
-function Wordmark(){
+export function Wordmark(){
  return <svg viewBox="-5 -4 99 29" className="nkWord" aria-hidden="true">
  <defs>{['gold','ice'].map((id,i)=><linearGradient key={id} id={id} x2="0" y2="1"><stop stopColor={i?'#ffffff':'#fff592'}/><stop offset=".49" stopColor={i?'#fefefe':'#ffda36'}/><stop offset=".5" stopColor={i?'#d5dbed':'#ffbf20'}/><stop offset="1" stopColor={i?'#a696c7':'#ff8413'}/></linearGradient>)}</defs>
  <g transform="skewX(-5)" fillRule="evenodd">
- {[3,2,1,0].map(y=><g key={y} transform={'translate(1 '+y+')'}>{letters.map((d,i)=><path key={i} d={d} stroke="#160d21" strokeWidth={y===3?3.4:y===0?1.45:2.6} paintOrder="stroke" fill={y?(i<2?'#a44608':'#564579'):i<2?'url(#gold)':'url(#ice)'}/>)}</g>)}
+ {[3,2,1,0].map(y=><g key={y} transform={'translate(1 '+y+')'}>{letters.map((d,i)=><path key={i} className="logoBlock" style={{animationDelay:i*90+"ms"}} d={d} stroke="#160d21" strokeWidth={y===3?3.4:y===0?1.45:2.6} paintOrder="stroke" fill={y?(i<2?'#a44608':'#564579'):i<2?'url(#gold)':'url(#ice)'}/>)}</g>)}
  </g>
  </svg>
 }
 function ridge(base:number,amp:number,offset:number){
  return 'M0 100'+Array.from({length:181},(_,i)=>'H'+i*2+'V'+Math.round(base-amp*(Math.sin(i*.112+offset)*.46+Math.sin(i*.35+offset)*.14+Math.cos(i*.072+offset)*.44+Math.sin(i*1.71)*.09+Math.abs(i-90)/95))).join('')+'V100Z'
 }
-const Landscape=memo(function Landscape(){
+export const Landscape=memo(function Landscape(){
  return <div className="scenery" aria-hidden="true">
  <svg viewBox="0 0 360 100" preserveAspectRatio="none" shapeRendering="crispEdges">
  <defs><path id="pine" d="M-1 0H1V3H2V5H3V7H2V8H4V10H5V12H3V13H5V15H6V17H2V21H-2V17H-6V15H-5V13H-3V12H-5V10H-4V8H-2V7H-3V5H-2V3H-1Z"/></defs>
@@ -44,8 +44,8 @@ export function Skyline(){
  return <section className="sky">
  <Landscape/>
  <div className="skyInner">
-  <button className="skyLink" onClick={copy}><span><Copy size={20}/></span><div><b>{addr}</b><small>Click to copy IP</small></div></button>
-  <button className="nkLogo" onClick={()=>navigate('home')} aria-label="NKSMP store home"><Wordmark/><span>Official Store</span></button>
+  <button className="skyLink" onClick={copy}><span><Copy size={20}/></span><div><b>{addr}</b><small>Bedrock · {SERVER_INFO.port}</small></div></button>
+  <button className="nkLogo" onClick={()=>navigate('store')} aria-label="NKSMP store home"><Wordmark/><span>Season 5 Store</span></button>
   <a className="skyLink discord" href="https://discord.gg/nksmp" target="_blank" rel="noreferrer"><span><Gamepad2 size={24}/></span><div><b>Discord Server</b><small>Join the community</small></div></a>
  </div></section>
 }

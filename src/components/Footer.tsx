@@ -20,10 +20,10 @@ export function Footer() {
     try {
       await navigator.clipboard.writeText(`${SERVER_INFO.address}:${SERVER_INFO.port}`);
       setCopied(true);
-      notify('Server address copied: nksmp.xyz:19149', 'success');
+      notify(`Server address copied: ${SERVER_INFO.address}:${SERVER_INFO.port}`, 'success');
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      notify('Copy nksmp.xyz (Port 19149)', 'info');
+      notify(`Copy ${SERVER_INFO.address} (Port ${SERVER_INFO.port})`, 'info');
     }
   };
 
@@ -55,7 +55,7 @@ export function Footer() {
               Store Catalogue
             </h4>
             <ul className="space-y-2.5 text-sm">
-              {(['ranks', 'kits', 'keys', 'shards', 'coins', 'money', 'offers'] as const).map((cat) => (
+              {(['ranks', 'kits', 'keys', 'powers', 'weapons', 'shards', 'coins', 'money', 'offers'] as const).map((cat) => (
                 <li key={cat}>
                   <button
                     type="button"
@@ -123,7 +123,7 @@ export function Footer() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-[#7e7a72] sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} NK SMP · NK STORE. Not affiliated with Mojang AB or Microsoft.</p>
-          <p>Server: nksmp.xyz · Port 19149</p>
+          <p>Server: {SERVER_INFO.address} · Port {SERVER_INFO.port}</p>
         </div>
       </div>
     </footer>

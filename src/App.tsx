@@ -1,3 +1,4 @@
+import {Season,Header} from './Season';import {preview} from './context/StoreContext';
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
@@ -5,8 +6,6 @@
 
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
-import { AnnouncementBar } from './components/AnnouncementBar.tsx';
-import { Navbar } from './components/Navbar.tsx';
 import { Footer } from './components/Footer.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
@@ -26,7 +25,7 @@ function StoreShell() {
 
   const renderView = () => {
     switch (view) {
-      case 'home':
+      case 'home': case 'powers': case 'weapons': case 'patrons': case 'punishments': return <Season key={view} />; case 'store':
         return <HomePage />;
       case 'ranks':
       case 'kits':
@@ -57,9 +56,9 @@ function StoreShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#08080a] text-[#f5f3ee]">
-      <AnnouncementBar />
-      <Navbar />
-      <main className="flex-1">{renderView()}</main>
+      
+      <Header />
+      <main className="flex-1">{preview && ['admin','checkout','orders','account','support'].includes(view)?<p className="p-12">Account services are offline during the preview. <a className="underline" href="https://discord.gg/nksmp">Contact support on Discord</a></p>:renderView()}</main>
       <Footer />
 
       <CartDrawer />

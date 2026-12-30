@@ -1,0 +1,112 @@
+@font-face{font-family:NKUI;src:url(/manrope/Manrope_400Regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:NKUI;src:url(/manrope/Manrope_700Bold.ttf);font-weight:600 900;font-display:swap}
+.sShop .playerBtn small{display:block;font-size:.84em;color:#b9c0cf}
+@media(min-width:951px){
+ :root{--screen:min(88vw,2040px);--unit:clamp(15px,1vw,23px)}
+ .shell,.nkWidth{width:var(--screen)}
+ .sTop,.sShop,.season,.storeSky,.shopLayout{font-family:NKUI,Arial,sans-serif}
+ .sTop .shell{height:clamp(76px,5.3vw,112px)}
+ .sTop nav button,.sIcon,.skyLink small,.sShop small,.categoryBox nav button,.packBtns button,.kitPreviewBtn,.sHead button,.sLinks,.sBtn{font-size:var(--unit)}
+ .sBrand{font-size:clamp(32px,2.1vw,48px)}
+ .sIcon{padding:.72em 1em}
+ .sTop nav{gap:2.3vw}
+ .sHero .mark5{width:min(40vw,830px)}
+ .sHero .shell{padding:clamp(45px,3vw,80px) 0}
+ .sHero p,.sHero .sLinks,.sHero .sBtn,.sShop .playerBtn,.skyLink,.categoryBox h2,.packTitle,.welcome h2{font-size:calc(var(--unit)*1.16)}
+ .sHero .sBtn{height:3.05em;padding:0 1.6em}.sHero .sLabel{font-size:calc(var(--unit)*.85)}
+ .seal5{width:min(18vw,370px);left:17%}.seal5.dragon{left:83%}
+ .sGrid,.packGrid{gap:clamp(18px,1.3vw,32px)}
+ .sArea{padding-top:clamp(38px,3vw,72px)}
+ .sArea h2,.sectionTop h1{font:clamp(34px,2.3vw,53px)/1.1 Bar;letter-spacing:.02em;text-transform:uppercase}
+ .sArea h2 svg,.sectionTop h1 svg,.categoryBox nav .pixel{width:1.65rem;height:1.65rem}
+ .sHead,.sectionTop{margin-bottom:clamp(20px,1.4vw,34px)}
+ .sInfo{padding:1.1em .95em;gap:.65em;font-size:var(--unit);display:grid;grid-template-columns:minmax(0,1fr) auto}
+ .sInfo img{display:none}
+ .sInfo b{font:700 1.17em/1.25 NKUI,sans-serif;letter-spacing:-.03em}
+ .sInfo small{font:400 .92em/1.45 NKUI,sans-serif;color:#bcc3d0}
+ .sCost{font:700 1.1em NKUI,sans-serif}
+ .sCost small{font-size:.8em}
+ .sCard{border-color:#ffffff1c;background:linear-gradient(140deg,#191f2d,#11141c)}
+ .sPic{aspect-ratio:1.89}.sPic span{width:2.5em;height:2.5em;top:1em;right:1em;backdrop-filter:blur(7px)}
+ .sDialog{width:clamp(630px,39vw,840px)}
+ .storeSky .sky{height:clamp(250px,16vw,390px)}
+ .skyInner{width:var(--screen);grid-template-columns:1fr 35% 1fr;padding-bottom:1.2vw}
+ .skyLink>span{width:2.8em;height:2.8em}.skyLink>span svg{width:1.4em;height:1.4em}
+ .nkLogo span{font-size:var(--unit)}
+ .sShop{margin:1.3vw auto 0;padding:1em 1.4em;border-radius:16px;background:linear-gradient(110deg,#1a1e2a,#11151f);border:1px solid #ffffff13}
+ .sShop>small{color:#c8cbd6;display:flex;align-items:center;gap:10px}
+ .sShop>small:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--amber)}
+ .sShop .playerBtn{line-height:1.35}
+ .sShop .playerBtn small{font-size:.78em;font-weight:500}
+ .shopLayout{margin-top:1.6vw;grid-template-columns:22% minmax(0,1fr);gap:2vw}
+ .categoryBox{padding:1em;font-size:var(--unit)}
+ .categoryBox nav button{min-height:3.45em;padding:.75em 1em}
+ .pack .art,.pack .kitCardArt{height:clamp(145px,12vw,285px)}
+ .packBody{font-size:var(--unit);padding:1.15em}
+ .packBody strong{font-size:1.42em}
+ .packBody p,.welcome p,.couponRow p{font-size:var(--unit)}
+ .packBtns button{height:2.85em;width:2.85em}.packBtns button.primaryNk{width:auto;flex:1}
+ .kitPreviewBtn{min-height:2.8em}
+ .shopMain .welcome,.shopMain .couponRow{padding:1.4vw}
+}
+@media(min-width:951px) and (max-width:1250px){
+ :root{--screen:94vw;--unit:14px}
+ .sTop nav{gap:1.5vw}.sInfo{padding:13px 10px}.sInfo b{font-size:1.07em}
+ .categoryBox{padding:9px}.categoryBox nav button{padding:9px;gap:8px}.packBody{padding:12px}.packGrid{gap:12px}
+}
+@media(min-width:951px){.sArea>p,.sArea .sLabel,.sArea input,.sArea select,.sDialog p,.sRecipe span,.sLevels button{font-size:var(--unit)}.sDialog{font-size:var(--unit)}.sArt img{z-index:1}}
+/* The same classic weapon motion plays on pointer and touch screens. */
+.sHead .motion5{position:static;color:white;letter-spacing:0}
+button.motion5{display:inline-flex;gap:5px;align-items:center;border-radius:24px;font:700 13px Arial;color:white}
+.season .sArt>:is(img,svg){z-index:1}
+@keyframes hoverWeapon{
+ 0%,100%{transform:translateY(4%) rotate(-6deg)}
+ 50%{transform:translateY(-9%) rotate(7deg)}
+}
+@keyframes orbitWeapon{
+ 0%,100%{transform:translateY(6%) rotate(8deg)}
+ 50%{transform:translateY(-7%) rotate(-9deg)}
+}
+@keyframes portalRing{
+ 0%{opacity:0;transform:scale(.4)}
+ 28%{opacity:.9}
+ 100%{opacity:0;transform:scale(1.36)}
+}
+@media(min-width:951px){
+ .season .seal5 img{animation:orbitWeapon 3.4s ease-in-out infinite}
+ .season .seal5.dragon img{animation-delay:-1.7s}
+ .season .seal5 .runes5{animation:spin5 14s linear infinite}
+ .season .sArt>:is(img,svg){animation:hoverWeapon 3s ease-in-out infinite;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--magic,#ffcf68) 50%,transparent))}
+ .season .sCard:nth-child(2n) .sArt>:is(img,svg){animation-delay:-1.5s}
+ .season .sCard:nth-child(3n) .sArt>:is(img,svg){animation-delay:-.75s}
+ .season .sArt:before,.season .sArt:after{animation:portalRing 2.2s ease-out infinite}
+ .season .sArt:after{animation-delay:-1.1s}
+}
+@media(prefers-reduced-motion:reduce){
+ html.play5 .season .seal5 img{animation:orbitWeapon 3.4s ease-in-out infinite!important}
+ html.play5 .season .seal5.dragon img{animation-delay:-1.7s!important}
+ html.play5 .season .seal5 .runes5{animation:spin5 14s linear infinite!important}
+ html.play5 .season .seal5 b{animation-name:ash5!important;animation-duration:2.6s!important;animation-iteration-count:infinite!important}
+ html.play5 .season .sArt>:is(img,svg){animation:hoverWeapon 3s ease-in-out infinite!important}
+ html.play5 .season .sArt:before,html.play5 .season .sArt:after{animation:portalRing 2.2s ease-out infinite!important}
+ html.play5 .season .sArt:after{animation-delay:-1.1s!important}
+ html.play5 :is(.nkLogo,.mark5){animation:floatNk 5s ease-in-out infinite!important}
+ html.play5 .clouds{animation:wind5 22s ease-in-out infinite alternate!important}
+}
+.seal5 canvas.model5,.sArt canvas.model5{display:block;position:absolute;pointer-events:none;z-index:1;aspect-ratio:1;filter:drop-shadow(0 5px 4px #06071c99) drop-shadow(0 0 8px var(--magic,var(--a,#c69742)))}
+.seal5 canvas.model5{width:100%;height:100%}
+.sArt canvas.model5{width:auto;height:94%;top:0}
+.sHead button.motion5{font:700 12px Arial;letter-spacing:0}
+.sHero button.motion5,.storeSky button.motion5{z-index:5;border:1px solid #ffffff55;background:#10121fee}
+@media(max-width:650px){.motion5 span{display:none}.sHead .sLabel:has(.motion5){font-size:0;gap:0;letter-spacing:0}.sHead button.motion5{font-size:11px}}
+
+/* Keep the original store actions reachable in the Season 5 shell. */
+.sServiceActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.sServiceActions .sIcon{white-space:nowrap}
+@media(max-width:650px){
+ .sShop{gap:8px;flex-wrap:wrap}
+ .sServiceActions{width:100%;justify-content:flex-start}
+ .sServiceActions .sIcon{flex:1;justify-content:center;font-size:12px;padding:8px 5px}
+}
+@media(max-width:360px){.sTop .shell{gap:5px}.sBrand{font-size:21px}.sBrand svg{width:23px;margin-right:3px}.sIcon,.sMenu{padding:7px}}
+@media(prefers-reduced-motion:reduce){button.motion5{display:inline-flex}}
