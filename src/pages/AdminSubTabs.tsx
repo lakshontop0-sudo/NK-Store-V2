@@ -448,7 +448,7 @@ export function AdminDeliveryTab({
   return (
     <div className="space-y-8">
       <div className="border border-[#d9a94e]/25 bg-[#121319] p-4 text-xs text-[#c7c3ba]">
-        <p className="font-semibold text-[#ecc472]">Minecraft Integration · nksmp.xyz:19149</p>
+        <p className="font-semibold text-[#ecc472]">Minecraft Integration · nksmp.xyz:19132</p>
         <p className="mt-1">{bridgeNotice || 'Delivery bridge status loaded.'}</p>
       </div>
 

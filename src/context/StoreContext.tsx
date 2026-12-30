@@ -13,6 +13,7 @@ import {
   type Order,
   type PolicyPage,
   type PlatformType,
+  type GameMode,
   type Product,
   type RegionCode,
   type UserProfile,
@@ -52,12 +53,12 @@ interface StoreContextValue {
   openAuthModal: () => void;
   closeAuthModal: () => void;
   loginWithGoogle: () => Promise<void>;
-  loginWithEmail: (email: string, password: string) => Promise<void>;
-  registerWithEmail: (name: string, email: string, password: string) => Promise<void>;
+  loginWithEmail: (email: string, password: string, gameMode: GameMode) => Promise<void>;
+  registerWithEmail: (name: string, email: string, password: string, gameMode: GameMode) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
-  saveProfilePreferences: (patch: Partial<Pick<UserProfile, 'displayName' | 'minecraftUsername' | 'platform' | 'region'>>) => Promise<void>;
+  saveProfilePreferences: (patch: Partial<Pick<UserProfile, 'displayName' | 'minecraftUsername' | 'platform' | 'region' | 'gameMode'>>) => Promise<void>;
 
   // Catalog
   products: Product[];
@@ -224,13 +225,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { if(preview){setAuthReady(true);return} api<{profile:UserProfile|null}>('/player/me').then(d=>acceptProfile(d.profile)).catch(()=>notify('Account service unavailable.','error')).finally(()=>setAuthReady(true)); }, [acceptProfile,notify]);
   useEffect(() => { try { localStorage.setItem(GUEST_CART_KEY,JSON.stringify(cart)); } catch {} }, [cart]);
   const refreshProfile = useCallback(async()=>{const d=await api<{profile:UserProfile|null}>('/player/me');acceptProfile(d.profile);},[acceptProfile]);
-  const saveProfilePreferences = useCallback(async(patch:Partial<Pick<UserProfile,'displayName'|'minecraftUsername'|'platform'|'region'>>)=>{
+  const saveProfilePreferences = useCallback(async(patch:Partial<Pick<UserProfile,'displayName'|'minecraftUsername'|'platform'|'region'|'gameMode'>>)=>{
     try { const d=await api<{profile:UserProfile}>('/player/profile','PATCH',patch);acceptProfile(d.profile);if(patch.region)setRegion(patch.region);notify('Account preferences saved.','success'); } catch(e){notify((e as Error).message,'error');}
   },[acceptProfile,setRegion,notify]);
   const loginWithGoogle=useCallback(async()=>{throw new Error('Google login is not configured. Use email and password.');},[]);
   const requestPasswordReset=useCallback(async()=>{throw new Error('Email recovery is not configured. Contact support.');},[]);
-  const loginWithEmail=useCallback(async(email:string,password:string)=>{const d=await api<{profile:UserProfile}>('/player/login','POST',{email,password});acceptProfile(d.profile);setAuthModalOpen(false);notify('Signed in.','success');},[acceptProfile,notify]);
-  const registerWithEmail=useCallback(async(name:string,email:string,password:string)=>{const d=await api<{profile:UserProfile}>('/player/register','POST',{displayName:name,email,password,region});acceptProfile(d.profile);setAuthModalOpen(false);notify('Account created.','success');},[acceptProfile,notify,region]);
+  const loginWithEmail=useCallback(async(email:string,password:string,gameMode:GameMode)=>{const d=await api<{profile:UserProfile}>('/player/login','POST',{email,password,gameMode});acceptProfile(d.profile);setAuthModalOpen(false);notify('Signed in.','success');},[acceptProfile,notify]);
+  const registerWithEmail=useCallback(async(name:string,email:string,password:string,gameMode:GameMode)=>{const d=await api<{profile:UserProfile}>('/player/register','POST',{displayName:name,email,password,region,gameMode});acceptProfile(d.profile);setAuthModalOpen(false);notify('Account created.','success');},[acceptProfile,notify,region]);
   const logout=useCallback(async()=>{try{await api('/player/logout','POST');acceptProfile(null);setAdminRole(null);navigate('home');}catch(e){notify((e as Error).message,'error');}},[acceptProfile,navigate,notify]);
 
   // Cart math

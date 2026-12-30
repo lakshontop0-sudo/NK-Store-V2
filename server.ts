@@ -509,7 +509,9 @@ app.get('/api/server-info', (_req, res) => {
   res.json({
     name: SERVER_INFO.name,
     address: process.env.MC_SERVER_HOST || SERVER_INFO.address,
-    port: process.env.MC_SERVER_PORT || SERVER_INFO.port,
+    // Public Bedrock port follows the confirmed server configuration, not a stale deployment variable.
+    port: SERVER_INFO.port,
+    gameModes: SERVER_INFO.gameModes,
     platforms: SERVER_INFO.platforms,
     regions: SERVER_INFO.regions,
     deliveryMode: 'disabled',

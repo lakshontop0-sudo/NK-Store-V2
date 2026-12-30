@@ -52,6 +52,7 @@ export function CartDrawer() {
     setShowAgreementWarning(false);
     setCartOpen(false);
     if (!user) {
+      navigate('checkout');
       openAuthModal();
       return;
     }

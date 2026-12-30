@@ -3,7 +3,7 @@ import { isPaymentApproved } from '../types/orderFlow.ts';
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, X, Volume2, Sparkles } from 'lucide-react';
-import { formatMoney, type Order } from '../types/store.ts';
+import { formatMoney, gameModeLabel, type Order } from '../types/store.ts';
 import { STORE_IMAGES } from '../data/catalog.ts';
 import { StoreImage } from './StoreImage.tsx';
 
@@ -98,6 +98,7 @@ export function PurchaseCelebration({ order, onClose }: Props) {
             {test?(placed?'Your test order is ready for simulated payment. No money or Minecraft rewards are involved.':delivered?'Test delivery completed. No Minecraft items were granted.':'Test payment approved. No real money was collected.'):(placed?'Your order is saved. Complete payment and submit your proof in My Orders.':delivered?'Staff recorded fulfillment of your order.':'Your payment has been verified. Your order is awaiting manual delivery.')}
           </p>
 
+          {order.gameMode&&<p className="mt-3 text-sm font-semibold text-[#ecc472]">Game mode: {gameModeLabel(order.gameMode)}</p>}
           <div className="nk-reward-reveal mt-4 border border-[#d9a94e]/30 bg-[#17171e] p-3 text-left">
             <div className="flex justify-between items-center gap-3 border-b border-white/10 pb-2 text-xs">
               <span className="font-semibold text-[#ecc472]">{delivered?'Order contents':'Selected rewards'}</span>

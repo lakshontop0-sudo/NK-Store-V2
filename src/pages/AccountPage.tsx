@@ -2,7 +2,8 @@ import { api } from '../lib/phase2Api.ts';
 import { useEffect, useState } from 'react';
 import { LogOut, KeyRound, Coins, Gem } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import type { PlatformType, RegionCode } from '../types/store.ts';
+import { GameModeSelect } from '../components/GameModeSelect.tsx';
+import type { GameMode, PlatformType, RegionCode } from '../types/store.ts';
 
 export function AccountPage() {
   const {
@@ -20,6 +21,7 @@ export function AccountPage() {
   const [displayName, setDisplayName] = useState(profile?.displayName || '');
   const [mcUsername, setMcUsername] = useState(profile?.minecraftUsername || '');
   const [platform, setPlatform] = useState<PlatformType>(profile?.platform || 'java');
+  const [gameMode,setGameMode]=useState<GameMode|''>(profile?.gameMode||'');
   const [region, setRegion] = useState<RegionCode>(profile?.region || 'IN');
   const [saving, setSaving] = useState(false);
   const [currentPassword,setCurrentPassword]=useState(''),[newPassword,setNewPassword]=useState('');
@@ -30,6 +32,7 @@ export function AccountPage() {
       setMcUsername(profile.minecraftUsername || '');
       setPlatform(profile.platform || 'java');
       setRegion(profile.region || 'IN');
+      setGameMode(profile.gameMode || '');
     }
   }, [profile]);
 
@@ -65,6 +68,7 @@ export function AccountPage() {
         minecraftUsername: trimmedMc,
         platform,
         region,
+        ...(gameMode?{gameMode}:{}),
       });
     } finally {
       setSaving(false);
@@ -113,7 +117,7 @@ export function AccountPage() {
           Minecraft Delivery Profile (unverified)
         </h2>
         <p className="text-xs text-[#9e9a92]">
-          Never enter your Minecraft server password. NK STORE only stores your in-game username and edition for delivery.
+          Never enter your Minecraft server password. NK STORE stores your in-game username, edition and preferred game mode for delivery.
         </p>
 
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
@@ -147,6 +151,7 @@ export function AccountPage() {
               <option value="bedrock">Bedrock Edition</option>
             </select>
           </div>
+          <GameModeSelect value={gameMode} onChange={setGameMode} label="Preferred game mode"/>
           <div>
             <label className="block text-xs font-medium text-[#b4b0a7] mb-1.5">Preferred Region</label>
             <select

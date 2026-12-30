@@ -11,7 +11,7 @@ import {
   markCelebrationShown,
   submitPaymentProof, simulateTestPayment,
 } from '../lib/storeService.ts';
-import { formatMoney, type Order, type PaymentConfig } from '../types/store.ts';
+import { formatMoney, gameModeLabel, type Order, type PaymentConfig } from '../types/store.ts';
 
 function statusColor(status: Order['status']): string {
   switch (status) {
@@ -201,7 +201,7 @@ export function OrdersPage() {
                   {order.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}
                 </p>
                 <div className="mt-2 flex items-center justify-between text-xs">
-                  <span className={statusColor(order.status)}>{order.status}</span>
+                  <span className={statusColor(order.status)}>{order.status} · {gameModeLabel(order.gameMode)}</span>
                   <span className="font-mono tabular-nums text-[#f5f3ee]">
                     {formatMoney(order.finalRegional, order.region)}
                   </span>
@@ -224,7 +224,7 @@ export function OrdersPage() {
                       Receipt & Order Status
                     </h2>
                     <p className="mt-1 text-xs text-[#9e9a92]">
-                      {activeOrder.minecraftUsername} · {activeOrder.platform} · {activeOrder.region === 'IN' ? 'India (INR)' : 'Pakistan (PKR)'}
+                      {activeOrder.minecraftUsername} · {activeOrder.platform} · {gameModeLabel(activeOrder.gameMode)} · {activeOrder.region === 'IN' ? 'India (INR)' : 'Pakistan (PKR)'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">

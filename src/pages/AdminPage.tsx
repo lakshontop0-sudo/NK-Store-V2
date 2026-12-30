@@ -19,6 +19,7 @@ import {
 } from '../lib/storeService.ts';
 import {
   ALL_ORDER_STATUSES,
+  GAME_MODES, GAME_MODE_LABELS, gameModeLabel,
   formatMoney,
   type Order,
   type Product,
@@ -70,6 +71,7 @@ export function AdminPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderGameModeFilter,setOrderGameModeFilter]=useState('ALL');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('ALL');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [adminNoteInput, setAdminNoteInput] = useState('');
@@ -336,8 +338,10 @@ export function AdminPage() {
       o.orderCode.toLowerCase().includes(q) ||
       o.minecraftUsername.toLowerCase().includes(q) ||
       o.userEmail.toLowerCase().includes(q) ||
+      gameModeLabel(o.gameMode).toLowerCase().includes(q) ||
       (o.paymentRef || '').toLowerCase().includes(q);
-    return matchStatus && matchQ;
+    const matchMode=orderGameModeFilter==='ALL'||(orderGameModeFilter==='LEGACY'?!o.gameMode:o.gameMode===orderGameModeFilter);
+    return matchStatus && matchMode && matchQ;
   });
 
   const selectedOrder = orders.find((o) => o.id === selectedOrderId) || null;
@@ -506,6 +510,7 @@ export function AdminPage() {
                       <tr>
                         <th className="py-2 pr-4">Order</th>
                         <th className="py-2 pr-4">Player</th>
+                        <th className="py-2 pr-4">Game mode</th>
                         <th className="py-2 pr-4">Region</th>
                         <th className="py-2 pr-4">Status</th>
                         <th className="py-2 text-right">Amount</th>
@@ -516,6 +521,7 @@ export function AdminPage() {
                         <tr key={o.id}>
                           <td className="py-2.5 pr-4 font-mono text-[#ecc472]">{o.orderCode}</td>
                           <td className="py-2.5 pr-4 text-[#f5f3ee]">{o.minecraftUsername}</td>
+                          <td className="py-2.5 pr-4 text-[#ecc472]">{gameModeLabel(o.gameMode)}</td>
                           <td className="py-2.5 pr-4 text-[#b4b0a7]">{o.region}</td>
                           <td className="py-2.5 pr-4 text-[#d8d4cb]">{o.status}</td>
                           <td className="py-2.5 text-right font-mono tabular-nums text-[#f5f3ee]">{formatMoney(o.finalRegional, o.region)}</td>
@@ -535,7 +541,7 @@ export function AdminPage() {
               <input
                 value={orderSearch}
                 onChange={(e) => setOrderSearch(e.target.value)}
-                placeholder="Search order ID, player, email, or ref..."
+                placeholder="Search order ID, player, email, game mode or ref..."
                 className="h-10 flex-1 min-w-[220px] border border-white/15 bg-[#121319] px-3 text-xs text-[#f5f3ee]"
               />
               <select
@@ -547,6 +553,11 @@ export function AdminPage() {
                 {ALL_ORDER_STATUSES.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
+              </select>
+              <select aria-label="Filter orders by game mode" value={orderGameModeFilter} onChange={e=>setOrderGameModeFilter(e.target.value)} className="h-10 border border-white/15 bg-[#121319] px-3 text-xs text-[#f5f3ee]">
+                <option value="ALL">All game modes</option>
+                {GAME_MODES.map(m=><option key={m} value={m}>{GAME_MODE_LABELS[m]}</option>)}
+                <option value="LEGACY">Not specified (older orders)</option>
               </select>
             </div>
 
@@ -568,7 +579,7 @@ export function AdminPage() {
                       <span className="text-[#ecc472]">{o.testMode?'TEST · ':''}{o.orderCode}</span>
                       <span className="text-[#9e9a92]">{o.region}</span>
                     </div>
-                    <p className="mt-1 text-sm font-semibold text-[#f5f3ee]">{o.minecraftUsername} ({o.platform})</p>
+                    <p className="mt-1 text-sm font-semibold text-[#f5f3ee]">{o.minecraftUsername} ({o.platform}) · <span className="text-[#ecc472]">{gameModeLabel(o.gameMode)}</span></p>
                     <div className="mt-1.5 flex justify-between">
                       <span className="text-[#b4b0a7]">{o.status}</span>
                       <span className="font-mono tabular-nums text-[#f5f3ee]">{formatMoney(o.finalRegional, o.region)}</span>
@@ -590,10 +601,11 @@ export function AdminPage() {
                         Player: <strong>{selectedOrder.minecraftUsername}</strong> ({selectedOrder.platform}) · {selectedOrder.userEmail}
                       </p>
                       <p className="mt-1 text-[#9e9a92]">
-                        Region: {selectedOrder.region} · Placed: {formatDate(selectedOrder.createdAt)} · Ref: <span className="font-mono text-[#f5f3ee]">{selectedOrder.paymentRef || 'None'}</span>
+                        Game mode: <strong className="text-[#ecc472]">{gameModeLabel(selectedOrder.gameMode)}</strong> · Region: {selectedOrder.region} · Placed: {formatDate(selectedOrder.createdAt)} · Ref: <span className="font-mono text-[#f5f3ee]">{selectedOrder.paymentRef || 'None'}</span>
                       </p>
                     </div>
 
+                    {!selectedOrder.gameMode&&<p className="text-amber-300">Older order: game mode not recorded. Confirm the destination with the player before fulfillment.</p>}
                     {selectedOrder.paymentProofUrl && <button type="button" className="border border-[#d9a94e]/40 px-3 py-2 text-[#ecc472]" onClick={async()=>{try{const r=await fetch(selectedOrder.paymentProofUrl!.replace('/api/v2/proofs/','/api/v2/admin/proofs/'),{headers:{Authorization:'Bearer '+adminToken}});if(!r.ok)throw new Error('Proof unavailable.');const blob=await r.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='payment-proof';link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch(e){notify((e as Error).message,'error');}}}>Download private payment proof</button>}
                     {selectedOrder.testMode&&<p className="text-amber-300 font-semibold">TEST ORDER · No real payment or delivery</p>}
 
@@ -662,7 +674,7 @@ await adminUpdateOrder(selectedOrder, { status: 'Queued for Delivery', deliveryS
                         type="button"
                         onClick={async () => {
                           try {
-if(!window.confirm(selectedOrder.testMode?'Mark test order as delivered? No Minecraft rewards will be granted.':'Confirm that this order has already been manually fulfilled in Minecraft.'))return;
+if(!window.confirm(selectedOrder.testMode?'Mark test order as delivered? No Minecraft rewards will be granted.':'Confirm that this order has already been manually fulfilled in the selected Minecraft game mode.'))return;
                           await adminUpdateOrder(selectedOrder, { status: 'Delivered', adminNotes: adminNoteInput, markDelivered: true }, actor);
                           await loadOrdersAndTickets();
                           notify('Order marked Delivered (celebration unlocked for player).', 'success');
@@ -812,7 +824,7 @@ if(!window.confirm('Confirm that the refund was already completed externally.'))
 
         {tab === 'payments' && adminToken && effectiveRole && <RegionalPaymentManager token={adminToken} role={effectiveRole} notify={notify} />}
         {tab === 'coupons' && hasFirestoreAdmin && <AdminCouponsTab actor={actor} notify={notify} coupons={coupons} refreshCatalog={refreshCatalog} />}
-        {tab === 'delivery' && <section className="space-y-3 border border-white/10 bg-[#121319] p-5"><h2 className="font-bold text-lg">Manual fulfillment queue</h2><p className="text-sm text-[#9e9a92]">Verify the real payment externally first. Deliver only approved non-test orders on the Minecraft server, then record delivery in Orders. Automatic dispatch is not connected.</p>{orders.filter(o=>['Payment Approved','Queued for Delivery','Failed'].includes(o.status)).map(o=><button key={o.id} className="block w-full border border-white/15 p-3 text-left" onClick={()=>{setSelectedOrderId(o.id||null);setTab('orders');}}>{o.testMode?'TEST · ':''}{o.orderCode} · {o.minecraftUsername} · {o.items.map(i=>i.name+' ×'+i.quantity).join(', ')}</button>)}</section>}
+        {tab === 'delivery' && <section className="space-y-3 border border-white/10 bg-[#121319] p-5"><h2 className="font-bold text-lg">Manual fulfillment queue</h2><p className="text-sm text-[#9e9a92]">Verify the real payment externally first. Deliver only approved non-test orders on the Minecraft server, then record delivery in Orders. Automatic dispatch is not connected.</p>{orders.filter(o=>['Payment Approved','Queued for Delivery','Failed'].includes(o.status)).map(o=><button key={o.id} className="block w-full border border-white/15 p-3 text-left" onClick={()=>{setSelectedOrderId(o.id||null);setTab('orders');}}>{o.testMode?'TEST · ':''}{o.orderCode} · {o.minecraftUsername} · {gameModeLabel(o.gameMode)} · {o.items.map(i=>i.name+' ×'+i.quantity).join(', ')}</button>)}</section>}
         {tab === 'support' && hasFirestoreAdmin && <AdminSupportTab actor={actor} notify={notify} tickets={tickets} refreshTickets={loadOrdersAndTickets} />}
         {tab === 'policies' && hasFirestoreAdmin && <AdminPoliciesTab actor={actor} notify={notify} policies={policies} refreshCatalog={refreshCatalog} />}
         

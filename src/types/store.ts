@@ -2,6 +2,12 @@ import type { RegionalPaymentMethod } from './payment.ts';
 export type RegionCode = 'IN' | 'PK';
 export type CurrencyCode = 'INR' | 'PKR';
 export type PlatformType = 'java' | 'bedrock';
+export const GAME_MODES = ['economy', 'survival', 'lifesteal'] as const;
+export type GameMode = typeof GAME_MODES[number];
+export const GAME_MODE_LABELS: Record<GameMode, string> = {economy:'Economy',survival:'Survival',lifesteal:'Lifesteal'};
+export function gameModeLabel(mode?: GameMode | '' | null): string {
+  return mode && GAME_MODE_LABELS[mode] ? GAME_MODE_LABELS[mode] : 'Not specified';
+}
 export type ProductCategory = 'ranks' | 'kits' | 'keys' | 'shards' | 'coins' | 'money';
 export type AdminRole = 'super_admin' | 'india_owner' | 'pakistan_owner';
 
@@ -114,6 +120,8 @@ export interface Order {
   userEmail: string;
   minecraftUsername: string;
   platform: PlatformType;
+  /** Absent on profiles/orders created before game-mode selection was introduced. */
+  gameMode?: GameMode;
   region: RegionCode;
   currency: CurrencyCode;
   items: OrderItem[];
@@ -185,6 +193,8 @@ export interface UserProfile {
   displayName: string;
   minecraftUsername?: string;
   platform: PlatformType;
+  /** Absent on profiles/orders created before game-mode selection was introduced. */
+  gameMode?: GameMode;
   region: RegionCode;
   coinsBalance: number;
   shardsBalance: number;

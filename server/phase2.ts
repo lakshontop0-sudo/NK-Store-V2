@@ -3,7 +3,7 @@ import type { Application, Request, Response, RequestHandler } from 'express';
 import { Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS, INITIAL_POLICIES } from '../src/data/catalog.ts';
-import { convertInrToRegional, getEffectiveInr, type Product, type Coupon, type RegionCode, type Order, type UserProfile, type AdminRole } from '../src/types/store.ts';
+import { GAME_MODES, convertInrToRegional, getEffectiveInr, type Product, type Coupon, type RegionCode, type Order, type UserProfile, type AdminRole } from '../src/types/store.ts';
 import { listPaymentMethods, validQrImage, canManagePaymentRegion } from './paymentMethods.ts';
 
 let pool: Pool | undefined;
@@ -37,6 +37,8 @@ export async function storeDb() {
       if (seed.rowCount) for (const [kind,items] of [['products',INITIAL_PRODUCTS],['coupons',INITIAL_COUPONS],['policies',INITIAL_POLICIES]] as const) {
         for (const item of items) await c.query('INSERT INTO nk2_catalog(kind,id,data) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[kind,item.id,JSON.stringify(item)]);
       }
+      // Correct stale explicit addresses on policy pages without replacing any other policy text.
+      await c.query("UPDATE nk2_catalog SET data=jsonb_set(data,'{body}',to_jsonb(replace(data->>'body','nksmp.xyz:19149','nksmp.xyz:19132'))) WHERE kind='policies' AND data->>'body' LIKE '%nksmp.xyz:19149%'");
       await c.query('COMMIT');
     } catch(e){await c.query('ROLLBACK');throw e;} finally{c.release();}
   })().catch(e=>{ready=undefined;throw e;});
@@ -98,10 +100,12 @@ const safeImage=z.string().max(1500).refine(v=>!v||/^https:\/\//i.test(v)||/^\/(
 const productSchema=z.object({id:key,name:text(100).min(1),category,subcategory:text(80).optional(),description:text(3000),priceInr:z.number().int().min(1).max(1000000),discountPercent:z.number().min(0).max(95).optional(),imageUrl:safeImage.optional(),featured:z.boolean().optional(),active:z.boolean(),sortOrder:z.number().int().min(0).max(100000),allowQuantity:z.boolean().optional(),quantityValue:z.number().int().min(0).max(1000000000).optional(),benefits:z.array(text(300)).max(40).optional(),armourType:text(100).optional(),protectionLevel:text(100).optional(),durationLabel:text(100).optional(),coinsReward:z.number().int().min(0).max(1000000000).optional(),shardsReward:z.number().int().min(0).max(1000000000).optional(),kitItems:z.array(z.object({slot:text(80),item:text(100),quantity:z.number().int().min(1).max(10000),enchantments:text(300).optional()})).max(40).optional()});
 const couponSchema=z.object({id:key,code:text(32).min(2).transform(v=>v.toUpperCase()),title:text(100).min(1),description:text(500).optional(),discountType:z.enum(['percent','fixed']),discountValue:z.number().int().min(1).max(1000000),minOrderInr:z.number().int().min(0).max(1000000).optional(),maxUses:z.number().int().min(0).max(1000000).optional(),usedCount:z.number().int().min(0).optional(),perPlayerLimit:z.number().int().min(0).max(1000000).optional(),eligibleCategories:z.array(category).optional(),regionRestriction:z.enum(['ALL','IN','PK']),active:z.boolean(),startAt:text(40).optional(),expiresAt:text(40).optional()}).refine(c=>c.discountType!=='percent'||c.discountValue<=95,'Percentage must be at most 95%.').refine(c=>[c.startAt,c.expiresAt].every(v=>!v||Number.isFinite(Date.parse(v))),'Invalid coupon dates.');
 const policySchema=z.object({id:z.enum(['terms','privacy','refund','payment','delivery']),title:text(100).min(1),body:text(20000)});
-const profileSchema=z.object({displayName:text(80).min(1).optional(),minecraftUsername:text(24).regex(/^[a-zA-Z0-9_. ]{0,24}$/).optional(),platform:platform.optional(),region:region.optional()}).strict();
+export const gameModeSchema=z.enum(GAME_MODES);
+export const profileSchema=z.object({displayName:text(80).min(1).optional(),minecraftUsername:text(24).regex(/^[a-zA-Z0-9_. ]{0,24}$/).optional(),platform:platform.optional(),gameMode:gameModeSchema.optional(),region:region.optional()}).strict();
 const credentials=z.object({email:z.email().max(254).transform(v=>v.toLowerCase()),password:z.string().min(12).max(128)});
-const loginSchema=credentials.extend({password:z.string().min(1).max(128)});
-const checkoutSchema=z.object({region,platform,minecraftUsername:text(24).regex(/^[a-zA-Z0-9_. ]{3,24}$/),items:z.array(z.object({productId:key,quantity:z.number().int().min(1).max(99)}).strict()).min(1).max(25),couponCode:text(32).optional(),paymentMethodId:uuid,expectedTotal:z.number().int().min(0),requestId:uuid}).strict();
+export const registrationSchema=credentials.extend({displayName:text(80).min(1),region,gameMode:gameModeSchema});
+export const loginSchema=credentials.extend({password:z.string().min(1).max(128),gameMode:gameModeSchema});
+export const checkoutSchema=z.object({region,platform,gameMode:gameModeSchema,minecraftUsername:text(24).regex(/^[a-zA-Z0-9_. ]{3,24}$/),items:z.array(z.object({productId:key,quantity:z.number().int().min(1).max(99)}).strict()).min(1).max(25),couponCode:text(32).optional(),paymentMethodId:uuid,expectedTotal:z.number().int().min(0),requestId:uuid}).strict();
 export async function storedRate(fallback:number,db?:Db):Promise<number>{const r=await (db||await storeDb()).query("SELECT data FROM nk2_meta WHERE id='pkr-rate'");return r.rows[0]?.data?.rate||fallback;}
 async function catalog<T>(db:Db,kind:string):Promise<T[]>{return (await db.query('SELECT data FROM nk2_catalog WHERE kind=$1 ORDER BY id',[kind])).rows.map(r=>r.data);}
 async function audit(db:Db,a:Staff,action:string,targetType:string,targetId:string,r:RegionCode|'ALL',details:string){
@@ -140,18 +144,20 @@ export function registerPhase2(app:Application,admin:RequestHandler,superAdmin:R
   app.get('/api/v2/catalog',route(async(_q,res)=>{const db=await storeDb();res.json({products:await catalog(db,'products'),coupons:await catalog(db,'coupons'),policies:await catalog(db,'policies'),pkrRate:await storedRate(getRate(),db),testMode:process.env.NK_LIVE_PAYMENTS!=='true'});}));
   app.get('/api/v2/admin/settings',admin,superAdmin,route(async(_req,res)=>res.json({pkrRate:await storedRate(getRate()),testMode:process.env.NK_LIVE_PAYMENTS!=='true'})));
   app.put('/api/v2/admin/settings',admin,superAdmin,rateLimit(10),route(async(req,res)=>{const a=staff(req),d=z.object({pkrRate:z.number().min(0.01).max(100)}).parse(req.body);await transaction(async c=>{await c.query("INSERT INTO nk2_meta(id,data) VALUES('pkr-rate',$1) ON CONFLICT(id) DO UPDATE SET data=excluded.data",[JSON.stringify({rate:d.pkrRate})]);await audit(c,a,'settings.rate','settings','pkr-rate','ALL','Updated INR to PKR rate');});res.json({ok:true});}));
-  app.get('/api/v2/admin/customers',admin,superAdmin,route(async(_req,res)=>{const db=await storeDb();res.json((await db.query("SELECT p.profile,(SELECT count(*)::int FROM nk2_orders o WHERE o.uid=p.id) AS orders FROM nk2_players p ORDER BY p.profile->>'createdAt' DESC LIMIT 250")).rows.map(r=>({uid:r.profile.uid,email:r.profile.email,displayName:r.profile.displayName,region:r.profile.region,createdAt:r.profile.createdAt,orders:r.orders})));}));
+  app.get('/api/v2/admin/customers',admin,superAdmin,route(async(_req,res)=>{const db=await storeDb();res.json((await db.query("SELECT p.profile,(SELECT count(*)::int FROM nk2_orders o WHERE o.uid=p.id) AS orders FROM nk2_players p ORDER BY p.profile->>'createdAt' DESC LIMIT 250")).rows.map(r=>({uid:r.profile.uid,email:r.profile.email,displayName:r.profile.displayName,region:r.profile.region,gameMode:r.profile.gameMode,createdAt:r.profile.createdAt,orders:r.orders})));}));
   app.get('/api/v2/player/me',route(async(req,res)=>res.json({profile:await player(req,true)})));
   app.post('/api/v2/player/register',rateLimit(5),route(async(req,res)=>{
-    const d=credentials.extend({displayName:text(80).min(1),region}).parse(req.body);
-    const uid=id(),profile:UserProfile={uid,email:d.email,displayName:d.displayName,platform:'java',region:d.region,coinsBalance:0,shardsBalance:0,createdAt:now(),updatedAt:now()};
+    const d=registrationSchema.parse(req.body);
+    const uid=id(),profile:UserProfile={uid,email:d.email,displayName:d.displayName,platform:'java',gameMode:d.gameMode,region:d.region,coinsBalance:0,shardsBalance:0,createdAt:now(),updatedAt:now()};
     const db=await storeDb();await db.query('INSERT INTO nk2_players(id,email,hash,profile) VALUES($1,$2,$3,$4)',[uid,d.email,await hashPassword(d.password),JSON.stringify(profile)]);
     await issuePlayer(res,uid);res.status(201).json({profile});
   }));
   app.post('/api/v2/player/login',rateLimit(8),route(async(req,res)=>{
     const d=loginSchema.parse(req.body),db=await storeDb(),r=await db.query('SELECT id,hash,profile FROM nk2_players WHERE email=$1',[d.email]);
     const row=r.rows[0];const ok=await verifyPassword(d.password,row?.hash||'00000000000000000000000000000000:'+ '00'.repeat(64));checked(row&&ok,401,'Invalid email or password.');
-    await issuePlayer(res,row.id);res.json({profile:row.profile});
+    // Update only the preferred game mode after successful authentication; preserve all other profile fields.
+    const updated=(await db.query("UPDATE nk2_players SET profile=jsonb_set(jsonb_set(profile,'{gameMode}',to_jsonb($2::text),true),'{updatedAt}',to_jsonb($3::text),true) WHERE id=$1 RETURNING profile",[row.id,d.gameMode,now()])).rows[0].profile;
+    await issuePlayer(res,row.id);res.json({profile:updated});
   }));
   app.post('/api/v2/player/logout',route(async(req,res)=>{const raw=sessionToken(req);if(raw)await (await storeDb()).query('DELETE FROM nk2_sessions WHERE digest=$1',[sha(raw)]);res.clearCookie(cookieName,{path:'/',sameSite:'strict',secure:process.env.NODE_ENV==='production',httpOnly:true});res.json({ok:true});}));
   app.patch('/api/v2/player/profile',route(async(req,res)=>{const p=(await player(req))!;const patch=profileSchema.parse(req.body);const profile={...p,...patch,updatedAt:now()};await (await storeDb()).query('UPDATE nk2_players SET profile=$2 WHERE id=$1',[p.uid,JSON.stringify(profile)]);res.json({profile});}));
@@ -172,7 +178,7 @@ export function registerPhase2(app:Application,admin:RequestHandler,superAdmin:R
       checked(quote.finalRegional===d.expectedTotal,409,'Prices or discounts changed. Refresh the cart and try again.');
       checked(quote.finalRegional>0,400,'Free orders are not supported.');
       const method=(await listPaymentMethods(d.region,false)).find(m=>m.id===d.paymentMethodId);if(!method)return fail(400,'Payment method is unavailable.');
-      const order={...quote,id:d.requestId,orderCode:'NK-'+crypto.randomBytes(7).toString('hex').toUpperCase(),userId:p.uid,userEmail:p.email,minecraftUsername:d.minecraftUsername,platform:d.platform,region:d.region,currency:d.region==='IN'?'INR':'PKR',status:'Pending Payment',deliveryStatus:'awaiting_payment',paymentRef:'',paymentProofUrl:'',paymentMethod:testMode?{...method,qrImage:'',handle:'',accountNumber:'',iban:'',ifsc:'',accountTitle:'Test payment only',bankName:'',branch:'',instructions:'Do not send money. Use a dummy reference.'}:method,testMode,celebrationShown:false,createdAt:now(),updatedAt:now()};
+      const order={...quote,id:d.requestId,orderCode:'NK-'+crypto.randomBytes(7).toString('hex').toUpperCase(),userId:p.uid,userEmail:p.email,minecraftUsername:d.minecraftUsername,platform:d.platform,gameMode:d.gameMode,region:d.region,currency:d.region==='IN'?'INR':'PKR',status:'Pending Payment',deliveryStatus:'awaiting_payment',paymentRef:'',paymentProofUrl:'',paymentMethod:testMode?{...method,qrImage:'',handle:'',accountNumber:'',iban:'',ifsc:'',accountTitle:'Test payment only',bankName:'',branch:'',instructions:'Do not send money. Use a dummy reference.'}:method,testMode,celebrationShown:false,createdAt:now(),updatedAt:now()};
       await c.query('INSERT INTO nk2_orders(id,uid,region,data) VALUES($1,$2,$3,$4)',[d.requestId,p.uid,d.region,JSON.stringify(order)]);
       if(coupon&&!testMode)await c.query("UPDATE nk2_catalog SET data=jsonb_set(data,'{usedCount}',to_jsonb($2::int)) WHERE kind='coupons' AND id=$1",[coupon.id,coupon.usedCount+1]);
       return order;

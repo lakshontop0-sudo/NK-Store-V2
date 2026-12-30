@@ -1,3 +1,4 @@
+import { GAME_MODES } from '../types/store.ts';
 import type { Coupon, DeliveryConfig, PaymentConfig, PolicyPage, Product } from '../types/store.ts';
 
 // Legacy fields stay blank. The storefront draws pixel badges.
@@ -14,8 +15,9 @@ export const SERVER_INFO = {
   name: 'NK SMP',
   storeName: 'NK STORE',
   address: 'nksmp.xyz',
-  port: '19149',
+  port: '19132',
   platforms: ['Java', 'Bedrock'] as const,
+  gameModes: GAME_MODES,
   regions: ['India', 'Pakistan'] as const,
 };
 
@@ -604,7 +606,7 @@ export const INITIAL_POLICIES: PolicyPage[] = [
   {
     id: 'terms',
     title: 'Terms and Conditions',
-    body: 'This page is editable by NK STORE administrators. Insert your finalized server terms covering virtual item usage, account responsibility, Minecraft username accuracy, and rule compliance on NK SMP (nksmp.xyz:19149). No unapproved legal guarantees are implied by this template.',
+    body: 'This page is editable by NK STORE administrators. Insert your finalized server terms covering virtual item usage, account responsibility, Minecraft username accuracy, and rule compliance on NK SMP (nksmp.xyz:19132). No unapproved legal guarantees are implied by this template.',
   },
   {
     id: 'privacy',

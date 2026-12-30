@@ -1,5 +1,6 @@
 import {useState,useEffect} from 'react';
 import {api} from '../lib/phase2Api.ts';
+import {gameModeLabel} from '../types/store.ts';
 export function AdminStoreSettings({notify,refreshCatalog}:{notify:(s:string,t?:'success'|'error'|'info')=>void;refreshCatalog:()=>Promise<void>}){
  const [rate,setRate]=useState(''),[test,setTest]=useState(true),[busy,setBusy]=useState(false);
  useEffect(()=>{api<{pkrRate:number,testMode:boolean}>('/admin/settings').then(d=>{setRate(String(d.pkrRate));setTest(d.testMode);}).catch(e=>notify(e.message,'error'));},[notify]);
@@ -11,5 +12,5 @@ export function AdminCustomers({notify}:{notify:(s:string,t?:'success'|'error'|'
  const [rows,setRows]=useState<any[]>([]),[search,setSearch]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{api<any[]>('/admin/customers').then(setRows).catch(e=>notify(e.message,'error')).finally(()=>setLoading(false));},[notify]);
  return <section className="space-y-3 border border-white/10 bg-[#121319] p-5"><h2 className="font-semibold">Recent customer accounts</h2><input placeholder="Search name or email" value={search} onChange={e=>setSearch(e.target.value)} className="w-full border border-white/15 bg-[#0e0f13] p-2"/>
- {loading?<p>Loading…</p>:rows.filter(r=>(r.email+' '+r.displayName).toLowerCase().includes(search.toLowerCase())).map(r=><div key={r.uid} className="border border-white/10 p-3 text-sm break-all"><strong>{r.displayName}</strong><p>{r.email}</p><p className="text-xs text-[#9e9a92]">{r.region} · {r.orders} orders</p></div>)}{!loading&&!rows.length&&<p>No registered players.</p>}</section>
+ {loading?<p>Loading…</p>:rows.filter(r=>(r.email+' '+r.displayName).toLowerCase().includes(search.toLowerCase())).map(r=><div key={r.uid} className="border border-white/10 p-3 text-sm break-all"><strong>{r.displayName}</strong><p>{r.email}</p><p className="text-xs text-[#9e9a92]">{r.region} · {gameModeLabel(r.gameMode)} · {r.orders} orders</p></div>)}{!loading&&!rows.length&&<p>No registered players.</p>}</section>
 }
